@@ -1,0 +1,186 @@
+-- Anim Replacer probe v4 (Milestone 1). Open the CET overlay to use the window.
+-- The mod REMEMBERS the last NPC that passed under the crosshair (also while the
+-- overlay is closed) and writes who it was to the CET log by itself.
+-- Buttons act on that remembered NPC, so there is no need to click quickly.
+
+local open = false
+local log = {}
+local lastTarget = nil
+local lastLabel = 'nobody yet'
+local lastKey = nil
+local tick = 0
+local vLogged = false
+
+local function say(msg)
+    print('[OARProbe] ' .. msg)
+    table.insert(log, 1, msg)
+    if #log > 8 then table.remove(log) end
+end
+
+local function lookedAt()
+    local player = Game.GetPlayer()
+    if not player then return nil end
+    local ok, obj = pcall(function()
+        return Game.GetTargetingSystem():GetLookAtObject(player, false, false)
+    end)
+    if ok and obj then return obj end
+    return nil
+end
+
+local function describe(o)
+    local rec, app, cls = 'n/a', 'n/a', 'n/a'
+    pcall(function() cls = NameToString(o:GetClassName()) end)
+    pcall(function() rec = TDBID.ToStringDEBUG(o:GetRecordID()) end)
+    pcall(function() app = NameToString(o:GetCurrentAppearanceName()) end)
+    return cls, rec, app
+end
+
+-- What animation sets did the game really load on this character's root component?
+local function dumpSets(o)
+    local ok, res = pcall(function()
+        local comp = o:FindComponentByName(CName.new('root'))
+        if not comp then return 'no root component' end
+        local gp = comp.animations.gameplay
+        local prios = {}
+        for i = 1, #gp do
+            local p = '?'
+            pcall(function() p = tostring(gp[i].priority) end)
+            local v = ''
+            pcall(function()
+                local names = gp[i].variableNames
+                for j = 1, #names do v = v .. '+' .. NameToString(names[j]) end
+            end)
+            table.insert(prios, p .. v)
+        end
+        return string.format('root sets=%d : %s', #gp, table.concat(prios, ' '))
+    end)
+    return ok and res or ('set dump failed: ' .. tostring(res))
+end
+
+local function remember(o)
+    local cls, rec, app = describe(o)
+    if cls ~= 'NPCPuppet' then return end
+    local key = app
+    pcall(function() key = app .. '#' .. tostring(o:GetEntityID().hash) end)
+    lastTarget = o
+    lastLabel = app
+    if key ~= lastKey then
+        lastKey = key
+        print(string.format('[OARProbe] SEEN %s | record %s | appearance %s', cls, tostring(rec), tostring(app)))
+        print('[OARProbe] SETS ' .. app .. ' ' .. dumpSets(o))
+    end
+end
+
+local function setSwitch(obj, name, weight, who)
+    if not obj then say('No ' .. who .. ' remembered yet. Look at an NPC first.') return end
+    local ok, err = pcall(function()
+        AnimationControllerComponent.SetAnimWrapperWeight(obj, CName.new(name), weight)
+    end)
+    if ok then
+        say(string.format('%s (%s): %s = %.0f', who, who == 'V' and 'player' or lastLabel, name, weight))
+    else
+        say('Call failed: ' .. tostring(err))
+    end
+end
+
+local function npcButtons(name, label)
+    if ImGui.Button(label .. ' ON##' .. name) then setSwitch(lastTarget, name, 1.0, 'NPC') end
+    ImGui.SameLine()
+    if ImGui.Button(label .. ' OFF##' .. name) then setSwitch(lastTarget, name, 0.0, 'NPC') end
+end
+
+-- Spawn a test NPC two metres in front of V (CET's own spawner, no other mod needed).
+local spawned = {}
+local pending = {}
+local spawnList = {
+    { 'Homeless woman (DLC file)', 'ep1\\characters\\entities\\citizen\\citizen__ep1_homeless_wa.ent', 'Character.HomelessFemale' },
+    { 'Junkie woman',   'base\\characters\\entities\\citizen\\citizen__junkie_wa.ent',   'Character.JunkieFemale' },
+    { 'Creole woman',   'base\\characters\\entities\\citizen\\citizen__creole_wa.ent',   'Character.CreoleWoman' },
+    { 'Lowlife woman',  'base\\characters\\entities\\citizen\\citizen__lowlife_wa.ent',  'Character.LowlifeWoman' },
+}
+
+local function spawnNpc(label, path, record)
+    local ok, err = pcall(function()
+        local pl = Game.GetPlayer()
+        local pos = pl:GetWorldPosition()
+        local fwd = pl:GetWorldForward()
+        local t = WorldTransform.new()
+        t:SetPosition(Vector4.new(pos.x + fwd.x * 2.0, pos.y + fwd.y * 2.0, pos.z, 1.0))
+        t:SetOrientation(pl:GetWorldOrientation())
+        local id = exEntitySpawner.Spawn(path, t, 'random', TweakDBID.new(record))
+        table.insert(spawned, id)
+        table.insert(pending, { id = id, label = label, tries = 0 })
+    end)
+    say(ok and ('Spawn requested: ' .. label) or ('Spawn failed: ' .. tostring(err)))
+end
+
+local function checkPending()
+    for i = #pending, 1, -1 do
+        local p = pending[i]
+        p.tries = p.tries + 1
+        local ent = nil
+        pcall(function() ent = Game.FindEntityByID(p.id) end)
+        if ent then
+            local cls, rec, app = describe(ent)
+            print(string.format('[OARProbe] SPAWNED %s | %s | record %s | appearance %s', p.label, cls, tostring(rec), tostring(app)))
+            print('[OARProbe] SPAWNSETS ' .. p.label .. ' ' .. dumpSets(ent))
+            lastTarget = ent
+            lastLabel = p.label .. ' (spawned)'
+            say(p.label .. ' spawned and logged.')
+            table.remove(pending, i)
+        elseif p.tries > 100 then
+            say(p.label .. ' did not appear.')
+            table.remove(pending, i)
+        end
+    end
+end
+
+registerForEvent('onOverlayOpen', function() open = true end)
+registerForEvent('onOverlayClose', function() open = false end)
+
+registerForEvent('onUpdate', function()
+    tick = tick + 1
+    if tick % 6 ~= 0 then return end
+    if not vLogged and tick > 600 then
+        local pl = Game.GetPlayer()
+        if pl then
+            vLogged = true
+            print('[OARProbe] VSETS ' .. dumpSets(pl))
+        end
+    end
+    if #pending > 0 then checkPending() end
+    local o = lookedAt()
+    if o then pcall(remember, o) end
+end)
+
+registerForEvent('onDraw', function()
+    if not open then return end
+    if ImGui.Begin('Anim Replacer probe') then
+        ImGui.Text('Spawn a test NPC in front of V:')
+        for _, s in ipairs(spawnList) do
+            if ImGui.Button('Spawn ' .. s[1]) then spawnNpc(s[1], s[2], s[3]) end
+        end
+        if ImGui.Button('Remove spawned NPCs') then
+            for _, id in ipairs(spawned) do pcall(function() exEntitySpawner.Despawn(Game.FindEntityByID(id)) end) end
+            spawned = {}
+            say('Spawned NPCs removed.')
+        end
+        ImGui.Separator()
+        ImGui.Text('Or just look at a woman for a moment, then open this window.')
+        ImGui.Text('Remembered NPC: ' .. lastLabel)
+        ImGui.Separator()
+        ImGui.Text('Bend switch on the remembered NPC (should bend at the chest):')
+        npcButtons('OARProbe', 'Bend (NPC)')
+        if ImGui.Button('Bend ON (V)') then setSwitch(Game.GetPlayer(), 'OARProbe', 1.0, 'V') end
+        ImGui.SameLine()
+        if ImGui.Button('Bend OFF (V)') then setSwitch(Game.GetPlayer(), 'OARProbe', 0.0, 'V') end
+        ImGui.Separator()
+        ImGui.Text('Game\'s own switch on the remembered NPC:')
+        npcButtons('PurseLocomotion', 'Purse walk')
+        ImGui.Separator()
+        for _, line in ipairs(log) do ImGui.Text(line) end
+    end
+    ImGui.End()
+end)
+
+registerForEvent('onInit', function() say('loaded v4') end)

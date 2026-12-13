@@ -1,0 +1,20 @@
+# Nothing extracted from or built out of the game's own files goes in this repository.
+/work/
+/tools/
+/backups/
+/probes/*/
+!/probes/cet/
+*.archive
+*.anims
+*.ent
+*.app
+*.glb
+*.rig
+*.animgraph
+
+# build leftovers
+__pycache__/
+*.pyc
+bin/
+obj/
+*.log
