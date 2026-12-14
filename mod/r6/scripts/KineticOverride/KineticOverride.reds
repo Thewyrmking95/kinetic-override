@@ -125,7 +125,10 @@ protected cb func OnGameAttached() -> Bool {
   let result = wrappedMethod();
   let npc = this as NPCPuppet;
   if IsDefined(npc) {
-    KineticOverrideSystem.Get(this.GetGame()).Register(npc);
+    let system = KineticOverrideSystem.Get(this.GetGame());
+    if IsDefined(system) {
+      system.Register(npc);
+    }
   }
   return result;
 }
