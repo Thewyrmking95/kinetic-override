@@ -93,10 +93,9 @@ end
 local spawned = {}
 local pending = {}
 local spawnList = {
-    { 'Homeless woman (DLC file)', 'ep1\\characters\\entities\\citizen\\citizen__ep1_homeless_wa.ent', 'Character.HomelessFemale' },
-    { 'Junkie woman',   'base\\characters\\entities\\citizen\\citizen__junkie_wa.ent',   'Character.JunkieFemale' },
-    { 'Creole woman',   'base\\characters\\entities\\citizen\\citizen__creole_wa.ent',   'Character.CreoleWoman' },
-    { 'Lowlife woman',  'base\\characters\\entities\\citizen\\citizen__lowlife_wa.ent',  'Character.LowlifeWoman' },
+    { 'Junkie woman (switched set)',   'ep1\\characters\\entities\\citizen\\citizen__ep1_junkie_wa.ent',   'Character.JunkieFemale' },
+    { 'Homeless woman (switched set)', 'ep1\\characters\\entities\\citizen\\citizen__ep1_homeless_wa.ent', 'Character.HomelessFemale' },
+    { 'Creole woman (always-on set)',  'ep1\\characters\\entities\\citizen\\citizen__ep1_creole_wa.ent',   'Character.CreoleWoman' },
 }
 
 local function spawnNpc(label, path, record)
@@ -170,10 +169,10 @@ registerForEvent('onDraw', function()
         ImGui.Text('Remembered NPC: ' .. lastLabel)
         ImGui.Separator()
         ImGui.Text('Bend switch on the remembered NPC (should bend at the chest):')
-        npcButtons('OARProbe', 'Bend (NPC)')
-        if ImGui.Button('Bend ON (V)') then setSwitch(Game.GetPlayer(), 'OARProbe', 1.0, 'V') end
+        npcButtons('KO_Probe', 'Bend (NPC)')
+        if ImGui.Button('Bend ON (V)') then setSwitch(Game.GetPlayer(), 'KO_Probe', 1.0, 'V') end
         ImGui.SameLine()
-        if ImGui.Button('Bend OFF (V)') then setSwitch(Game.GetPlayer(), 'OARProbe', 0.0, 'V') end
+        if ImGui.Button('Bend OFF (V)') then setSwitch(Game.GetPlayer(), 'KO_Probe', 0.0, 'V') end
         ImGui.Separator()
         ImGui.Text('Game\'s own switch on the remembered NPC:')
         npcButtons('PurseLocomotion', 'Purse walk')

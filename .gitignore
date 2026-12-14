@@ -4,6 +4,7 @@
 /backups/
 /probes/*/
 !/probes/cet/
+!/probes/archivexl/
 *.archive
 *.anims
 *.ent

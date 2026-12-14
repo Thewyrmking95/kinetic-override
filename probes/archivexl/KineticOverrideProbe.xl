@@ -1,0 +1,38 @@
+# Kinetic Override: ArchiveXL probe (Milestone 2, step 1).
+# Adds animation sets to character entities at load time. No edited game files.
+# Lower priority number wins (the game's own walk sets sit at 128 and 200).
+# With Phantom Liberty, street crowds use the ep1 copies, so both copies are listed.
+animations:
+  # Always on: Creole women hold an arm out (proves the set is added and overrides).
+  - entity: base\characters\entities\citizen\citizen__creole_wa.ent
+    set: kinetic_override\probe\wa_arm.anims
+    priority: 78
+  - entity: ep1\characters\entities\citizen\citizen__ep1_creole_wa.ent
+    set: kinetic_override\probe\wa_arm.anims
+    priority: 78
+
+  # Switched: off until a script sets the KO_Probe switch on that character.
+  - entity: base\characters\entities\citizen\citizen__junkie_wa.ent
+    set: kinetic_override\probe\wa_arm_bend.anims
+    priority: 60
+    vars: [KO_Probe]
+  - entity: ep1\characters\entities\citizen\citizen__ep1_junkie_wa.ent
+    set: kinetic_override\probe\wa_arm_bend.anims
+    priority: 60
+    vars: [KO_Probe]
+  - entity: base\characters\entities\citizen\citizen__homeless_wa.ent
+    set: kinetic_override\probe\wa_arm_bend.anims
+    priority: 60
+    vars: [KO_Probe]
+  - entity: ep1\characters\entities\citizen\citizen__ep1_homeless_wa.ent
+    set: kinetic_override\probe\wa_arm_bend.anims
+    priority: 60
+    vars: [KO_Probe]
+  - entity: base\characters\entities\citizen\citizen__lowlife_wa.ent
+    set: kinetic_override\probe\wa_arm_bend.anims
+    priority: 60
+    vars: [KO_Probe]
+  - entity: ep1\characters\entities\citizen\citizen__ep1_lowlife_wa.ent
+    set: kinetic_override\probe\wa_arm_bend.anims
+    priority: 60
+    vars: [KO_Probe]
