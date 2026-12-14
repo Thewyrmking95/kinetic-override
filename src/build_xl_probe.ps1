@@ -20,4 +20,7 @@ New-Item -ItemType Directory -Force $am, $cet | Out-Null
 Copy-Item "$b\out\archive.archive" "$am\KineticOverrideProbe.archive" -Force
 Copy-Item "$root\probes\archivexl\KineticOverrideProbe.xl" "$am\KineticOverrideProbe.xl" -Force
 Copy-Item "$root\probes\cet\oar_probe\init.lua" "$cet\init.lua" -Force
+# condition engine (redscript)
+New-Item -ItemType Directory -Force "$mod\r6\scripts" | Out-Null
+Copy-Item "$root\mod\r6\scripts\KineticOverride" "$mod\r6\scripts\" -Recurse -Force
 Get-ChildItem $mod -Recurse -File | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.FullName.Substring($mod.Length + 1) }
