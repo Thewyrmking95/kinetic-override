@@ -360,6 +360,14 @@ function gang.join(ent, team)
             local theirs = foe:GetAttitudeAgent()
             me:SetAttitudeTowards(theirs, EAIAttitude.AIA_Hostile)
             theirs:SetAttitudeTowards(me, EAIAttitude.AIA_Hostile)
+            -- Hostility alone left both teams standing (seen in game): they only fought
+            -- once shots were fired nearby. Hand each one the other as a known threat.
+            pcall(function()
+                TargetTrackingExtension.InjectThreat(ent, foe)
+                TargetTrackingExtension.InjectThreat(foe, ent)
+                NPCPuppet.ChangeHighLevelState(ent, gamedataNPCHighLevelState.Combat)
+                NPCPuppet.ChangeHighLevelState(foe, gamedataNPCHighLevelState.Combat)
+            end)
             foes = foes + 1
         end
     end
