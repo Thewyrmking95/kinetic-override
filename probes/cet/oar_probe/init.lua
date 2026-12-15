@@ -419,6 +419,89 @@ local function updateAnimLog(ent, label)
     animLines = lines
 end
 
+-- Live condition editor. Reads the rules from the engine, lets you retype a rule's
+-- conditions (separated by ";") and applies them at once. Changes last until the
+-- game restarts; "Save" writes them as .yaml lines to paste into the pack.
+local editor = { rules = {}, loaded = false, note = '' }
+
+local function koSystem()
+    return Game.GetScriptableSystemsContainer():Get(CName.new('KineticOverride.KineticOverrideSystem'))
+end
+
+local function editorLoad()
+    local ok, err = pcall(function()
+        local sys = koSystem()
+        editor.rules = {}
+        for i = 0, sys:RuleCount() - 1 do
+            local text = tostring(sys:RuleConditions(i))
+            table.insert(editor.rules, {
+                index = i, name = tostring(sys:RuleName(i)), switch = tostring(sys:RuleSwitch(i)),
+                forPlayer = sys:RuleForPlayer(i), text = text, original = text, result = '', edited = false,
+            })
+        end
+        editor.loaded = true
+    end)
+    editor.note = ok and string.format('%d rules read.', #editor.rules) or ('Could not read rules: ' .. tostring(err))
+end
+
+local function editorApply(r)
+    local ok, res = pcall(function() return koSystem():SetRuleConditions(r.index, r.text) end)
+    r.result = ok and tostring(res) or ('failed: ' .. tostring(res))
+    if r.result == 'ok' then r.edited = r.text ~= r.original end
+    print(string.format('[OARProbe] EDIT %s = [%s] : %s', r.name, r.text, r.result))
+end
+
+-- "a; b" -> [ "a", "b" ]
+local function yamlList(text)
+    local items = {}
+    for part in string.gmatch(text, '[^;]+') do
+        local t = part:gsub('^%s+', ''):gsub('%s+$', '')
+        if #t > 0 then table.insert(items, '"' .. t .. '"') end
+    end
+    return '[ ' .. table.concat(items, ', ') .. ' ]'
+end
+
+local function editorSave()
+    local lines = { '# Kinetic Override: conditions edited in game on ' .. os.date('%Y-%m-%d %H:%M') .. '.',
+                    '# Paste each line over the same line in the pack\'s rules .yaml.' }
+    local n = 0
+    for _, r in ipairs(editor.rules) do
+        if r.edited then
+            table.insert(lines, r.name .. '.when: ' .. yamlList(r.text))
+            n = n + 1
+        end
+    end
+    if n == 0 then editor.note = 'Nothing to save: no applied edits.' return end
+    local ok, err = pcall(function()
+        local f = assert(io.open('edited-rules.yaml', 'w'))
+        f:write(table.concat(lines, '\n') .. '\n')
+        f:close()
+    end)
+    for _, l in ipairs(lines) do print('[OARProbe] SAVE ' .. l) end
+    editor.note = ok and string.format('%d edited rules saved to edited-rules.yaml in this tool\'s folder.', n)
+        or ('Save failed (lines are in the CET log): ' .. tostring(err))
+end
+
+local function drawEditor()
+    if ImGui.Button('Read rules from the engine') then editorLoad() end
+    ImGui.SameLine()
+    if ImGui.Button('Save edits as .yaml lines') then editorSave() end
+    if editor.note ~= '' then ImGui.Text(editor.note) end
+    ImGui.Text('Separate conditions with ";". Empty means always on.')
+    for _, r in ipairs(editor.rules) do
+        ImGui.Text(string.format('%s  (switch %s, %s)%s', r.name, r.switch, r.forPlayer and 'V' or 'NPCs', r.edited and '  [edited]' or ''))
+        ImGui.PushItemWidth(420)
+        local text = ImGui.InputText('##cond' .. r.index, r.text, 256)
+        ImGui.PopItemWidth()
+        if text ~= nil then r.text = text end
+        ImGui.SameLine()
+        if ImGui.Button('Apply##' .. r.index) then editorApply(r) end
+        ImGui.SameLine()
+        if ImGui.Button('Reset##' .. r.index) then r.text = r.original; editorApply(r) end
+        if r.result ~= '' then ImGui.SameLine(); ImGui.Text(r.result) end
+    end
+end
+
 registerForEvent('onOverlayOpen', function() open = true end)
 registerForEvent('onOverlayClose', function() open = false end)
 
@@ -526,6 +609,8 @@ registerForEvent('onDraw', function()
         for _, s in ipairs(spawnList) do
             if ImGui.Button('Spawn ' .. s[1]) then spawnNpc(s[1], s[2], s[3]) end
         end
+        ImGui.Separator()
+        if ImGui.CollapsingHeader('Live condition editor') then drawEditor() end
         ImGui.Separator()
         ImGui.Text('Night City Moods pack:')
         if ImGui.Button('Spawn 6 men') then spawnMen() end

@@ -104,6 +104,8 @@ public class KOCondition {
   public let a: Float;
   public let b: Float;
   public let text: String;
+  // The condition as the pack wrote it, for the live editor.
+  public let source: String;
 
   // Returns null when the text is not understood.
   public static func Parse(text: String) -> ref<KOCondition> {
@@ -379,6 +381,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
       for text in texts {
         let condition = KOCondition.Parse(text);
         if IsDefined(condition) {
+          condition.source = text;
           ArrayPush(rule.conditions, condition);
         } else {
           ok = false;
@@ -411,6 +414,75 @@ public class KineticOverrideSystem extends ScriptableSystem {
   // V's state as the last tick saw it, for on-screen debug readouts.
   public func PlayerState() -> String {
     return this.playerState;
+  }
+
+  // ---- Live condition editor: read the rules and change their conditions while playing.
+  // Changes last until the game restarts; the pack's .yaml is not touched.
+  public func RuleCount() -> Int32 {
+    return ArraySize(this.rules);
+  }
+
+  public func RuleName(index: Int32) -> String {
+    if index < 0 || index >= ArraySize(this.rules) {
+      return "";
+    }
+    return this.rules[index].name;
+  }
+
+  public func RuleSwitch(index: Int32) -> String {
+    if index < 0 || index >= ArraySize(this.rules) {
+      return "";
+    }
+    return NameToString(this.switches[this.rules[index].switchIndex]);
+  }
+
+  public func RuleForPlayer(index: Int32) -> Bool {
+    if index < 0 || index >= ArraySize(this.rules) {
+      return false;
+    }
+    return this.rules[index].forPlayer;
+  }
+
+  // The rule's conditions as one line, separated by ";".
+  public func RuleConditions(index: Int32) -> String {
+    if index < 0 || index >= ArraySize(this.rules) {
+      return "";
+    }
+    let line = "";
+    for condition in this.rules[index].conditions {
+      if StrLen(line) > 0 {
+        line += "; ";
+      }
+      line += condition.source;
+    }
+    return line;
+  }
+
+  // Replaces a rule's conditions. text: conditions separated by ";" (empty = always on).
+  // Returns "ok" or what could not be read; on an error nothing is changed.
+  // Only works while KineticOverride.debug is true.
+  public func SetRuleConditions(index: Int32, text: String) -> String {
+    if !this.debug {
+      return "editing needs KineticOverride.debug: true";
+    }
+    if index < 0 || index >= ArraySize(this.rules) {
+      return "no such rule";
+    }
+    let parsed: array<ref<KOCondition>>;
+    let parts = StrSplit(text, ";");
+    for part in parts {
+      if StrLen(StrReplaceAll(part, " ", "")) > 0 {
+        let condition = KOCondition.Parse(part);
+        if !IsDefined(condition) {
+          return "cannot read condition '" + part + "'";
+        }
+        condition.source = part;
+        ArrayPush(parsed, condition);
+      }
+    }
+    this.rules[index].conditions = parsed;
+    FTLog("[KineticOverride] rule " + this.rules[index].name + " edited live: " + text);
+    return "ok";
   }
 
   // What the conditions would read for one NPC right now, for debug readouts.
