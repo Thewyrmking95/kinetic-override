@@ -128,6 +128,7 @@ gang.list = {
     { 'Tyger Claws man',  'ep1\\characters\\entities\\gang\\gang__ep1_tyger_ma.ent',      { 'tyger_claws', 'ranged', '_ma' }, 'Character.LowlifeMan' },
     { 'Maelstrom man',    'ep1\\characters\\entities\\gang\\gang__ep1_maelstrom_ma.ent',  { 'maelstrom', 'ranged', '_ma' },   'Character.LowlifeMan' },
     { 'Valentinos man',   'ep1\\characters\\entities\\gang\\gang__ep1_valentinos_ma.ent', { 'valentinos', 'ranged', '_ma' },  'Character.LowlifeMan' },
+    { 'Tyger katana man', 'ep1\\characters\\entities\\gang\\gang__ep1_tyger_ma.ent',      { 'tyger_claws', 'katana', '_ma' }, 'Character.LowlifeMan' },
 }
 function gang.find(words, fallback)
     local recordNames = gang.names   -- every character record name, read once
