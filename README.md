@@ -57,18 +57,24 @@ MyPack.VWalk.when: [ "time 20-6" ]
 | --- | --- | --- |
 | `distance < N`, `distance > N` | Metres between the character and V | Yes |
 | `time H-H` | Game hours, may wrap past midnight (`20-6`) | Yes |
-| `combat`, `alerted` | The character's own state | No |
-| `health < N`, `health > N` | The character's health in percent | No |
-| `rain` | It is raining | No |
-| `crowd` | The character is an ambient crowd NPC | No |
-| `player_combat` | V is in combat | No |
-| `chance N` | A fixed N percent of characters | No |
-| `crouching`, `sprinting` | V's stance | Yes |
-| `weapon`, `melee`, `ranged` | V holds a weapon (any, melee, ranged). Raised fists count as melee. | Yes |
-| `weapon <type>` | V holds that weapon type, named as the game does without the prefix. Seen in game: `fists`, `handgun`, `revolver`, `rifle` (assault rifles), `precisionrifle`, `shotgun`, `shotgundual`, `submachinegun`, `katana`, `knife`, `machete`, `onehandedclub`, `twohandedclub`. | Yes |
-| `vehicle` | V is in a vehicle | Yes |
+| `combat`, `alerted` | The character's own state. In a rule for V, `combat` means V is in combat. | Detection only |
+| `health < N`, `health > N` | The character's health in percent | Detection only |
+| `rain` | It is raining | Detection only |
+| `crowd` | The character is a civilian: true for street crowds and for citizens spawned by path, false for gang members and police | Detection only |
+| `player_combat` | V is in combat | Detection only |
+| `chance N` | A fixed N percent of characters. Each character rolls once per rule when it appears. | Yes |
+| `crouching` | V is crouching | Yes |
+| `sprinting` | V is sprinting | Detection only |
+| `weapon` | V holds any weapon. Raised fists count. | Yes |
+| `melee`, `ranged` | V holds a melee or a ranged weapon. Fists are melee. | Detection only |
+| `weapon <type>` | V holds that weapon type, named as the game does without the prefix. Seen in game: `fists`, `handgun`, `revolver`, `rifle` (assault rifles), `precisionrifle`, `shotgun`, `shotgundual`, `submachinegun`, `sniperrifle`, `katana`, `knife`, `machete`, `onehandedclub`, `twohandedclub`. | Yes (`fists`) |
+| `vehicle` | V is in a vehicle | Detection only |
 | `swimming` | V is in water | No |
 | `not ...` | Inverts any condition above | Yes |
+
+"Yes" means a rule using the condition visibly switched a set in game. "Detection only"
+means the engine's debug readout showed the right value in game, but no rule has been
+driven by it yet.
 
 A working sample pack is in `probes\archivexl` (`KineticOverrideProbe.xl` and `.yaml`).
 
