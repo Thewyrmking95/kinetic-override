@@ -118,9 +118,14 @@ MyPack.Rain.rank: 2
 MyPack.Drunk.rank: 1
 ```
 
-Rank 0 (the default) means the rule never yields. Among ranked rules that hold on one
+Higher rank wins, and 0 is the default and the lowest. Of the rules that hold on one
 character, only those with the highest rank keep their switch on, so here a drunk man
-in the rain walks the rain walk.
+in the rain walks the rain walk. Rules of equal rank all stay on, and the `.xl` priority
+decides between their sets as before.
+
+Rank compares every rule that holds on the character, including rules from other packs
+and rules about unrelated animations. Leave it at 0 unless your rules fight over the
+same clips, and give rules that should run side by side the same rank.
 
 ### Editing rules while playing
 

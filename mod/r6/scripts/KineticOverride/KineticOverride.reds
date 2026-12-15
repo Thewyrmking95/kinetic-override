@@ -271,7 +271,7 @@ public class KORule {
   public let switchIndex: Int32;
   // true: the rule is about V. false: about NPCs.
   public let forPlayer: Bool;
-  // 0: the rule never yields. Above 0: when several ranked rules hold on one
+  // Higher wins, 0 is the default and the lowest. When several rules hold on one
   // character, only those with the highest rank keep their switch on.
   public let rank: Int32;
   public let conditions: array<ref<KOCondition>>;
@@ -771,11 +771,12 @@ public class KineticOverrideSystem extends ScriptableSystem {
       }
       r += 1;
     }
-    // Pass 2: a holding rule turns its switch on, unless it is ranked and outranked.
+    // Pass 2: of the rules that hold, those with the highest rank turn their switch on.
+    // Rules of equal rank all stay on, and the .xl priority decides between their sets.
     r = 0;
     while r < ruleCount {
       let rule = this.rules[r];
-      if this.holds[r] && (rule.rank == 0 || rule.rank == topRank) {
+      if this.holds[r] && rule.rank == topRank {
         this.scratch[rule.switchIndex] = true;
       }
       r += 1;

@@ -637,7 +637,8 @@ local function drawEditor()
     if editor.note ~= '' then ImGui.Text(editor.note) end
     ImGui.Text('Saved edits load by themselves at the next start, and are also written as .yaml lines for a pack.')
     ImGui.Text('Separate conditions with ";". Empty means always on.')
-    ImGui.Text('Rank: 0 = never yields. Among ranked rules that hold on a character, the highest wins.')
+    ImGui.Text('Rank: higher wins, 0 is lowest. Of the rules that hold on a character, only the top rank stays on.')
+    ImGui.Text('Equal rank: both stay on and the pack file\'s priority picks the set.')
     for _, r in ipairs(editor.rules) do
         ImGui.Text(string.format('%s  (switch %s, %s)%s', r.name, r.switch, r.forPlayer and 'V' or 'NPCs',
             addedRules[r.name] and '  [new]' or (r.edited and '  [edited]' or '')))
