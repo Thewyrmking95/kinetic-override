@@ -359,7 +359,7 @@ local function updateAnimLog(ent, label)
         playing = 'idle_stand'
         if speed > 2.4 then what = 'running'; playing = 'sprint_0'
         elseif speed > 0.15 then what = 'walking'; playing = 'walk_0' end
-        animMove = string.format('%s, %.1f m/s (most likely clip: %s)', what, speed, playing)
+        animMove = string.format('%s, %.1f m/s', what, speed)
     end
     lastPos, lastPosAt = pos, now
     -- lengths, and the sets that fit each one
@@ -378,25 +378,43 @@ local function updateAnimLog(ent, label)
     -- the character's rig is the one most clips agree on; drop look-alikes from other rigs
     local rig, best = nil, 0
     for r, v in pairs(rigVotes) do if v > best then rig, best = r, v end end
+    -- Several sets can share a length for one clip. A set that is the only fit for some
+    -- other clip is certainly active, so where a clip is ambiguous prefer those sets.
+    local namesPer, sure = {}, {}
+    for n, p in pairs(per) do
+        local names = {}
+        for _, x in ipairs(p.cand) do if x.rig == rig then table.insert(names, x.set) end end
+        namesPer[n] = names
+        if #names == 1 then sure[names[1]] = true end
+    end
     local lines = {}
     for _, n in ipairs(clipNames) do
         local p = per[n]
         local source = 'not on this character'
         if p then
-            local names = {}
-            for _, x in ipairs(p.cand) do if x.rig == rig then table.insert(names, x.set) end end
+            local names = namesPer[n]
+            if #names > 1 then
+                local kept = {}
+                for _, s in ipairs(names) do if sure[s] then table.insert(kept, s) end end
+                if #kept > 0 then names = kept end
+            end
             table.sort(names)
-            source = #names > 0 and table.concat(names, ' or ') or 'a set that is not in the index'
-            source = string.format('%s (%.2f s)', source, p.len)
+            -- short names keep the window small: drop the common endings, show two at most
+            local short = {}
+            for i = 1, math.min(#names, 2) do
+                short[i] = names[i]:gsub('_crowd_locomotion$', ''):gsub('_locomotion$', '')
+            end
+            source = #names > 0 and table.concat(short, ' / ') or 'unknown set'
+            if #names > 2 then source = source .. string.format(' +%d', #names - 2) end
+            source = string.format('%s %.2fs', source, p.len)
         end
         if animSource[n] and animSource[n] ~= source then
-            local msg = string.format('%s %s: %s  ->  %s', label, n, animSource[n], source)
-            print('[OARProbe] ANIMLOG ' .. msg)
-            table.insert(animHistory, 1, os.date('%H:%M:%S ') .. msg)
-            if #animHistory > 8 then table.remove(animHistory) end
+            print(string.format('[OARProbe] ANIMLOG %s %s: %s  ->  %s', label, n, animSource[n], source))
+            table.insert(animHistory, 1, string.format('%s %s: %s -> %s', os.date('%H:%M:%S'), n, animSource[n], source))
+            if #animHistory > 4 then table.remove(animHistory) end
         end
         animSource[n] = source
-        table.insert(lines, string.format('%s%-17s %s', n == playing and '> ' or '  ', n, source))
+        table.insert(lines, string.format('%s%s: %s', n == playing and '> ' or '  ', n, source))
     end
     animLines = lines
 end
@@ -473,6 +491,7 @@ registerForEvent('onDraw', function()
     -- Small always-visible readout, also while the overlay is closed.
     if vState ~= '' then
         ImGui.SetNextWindowPos(30, 300, ImGuiCond.FirstUseEver)
+        ImGui.SetNextWindowBgAlpha(0.3)
         local flags = ImGuiWindowFlags.NoTitleBar + ImGuiWindowFlags.AlwaysAutoResize
             + ImGuiWindowFlags.NoFocusOnAppearing + ImGuiWindowFlags.NoNav
         if ImGui.Begin('Kinetic Override: V', true, flags) then
@@ -485,17 +504,17 @@ registerForEvent('onDraw', function()
     -- Animation log: its own always-visible window, only while the setting is on.
     if animLogOn then
         ImGui.SetNextWindowPos(30, 420, ImGuiCond.FirstUseEver)
+        ImGui.SetNextWindowBgAlpha(0.3)
         local flags = ImGuiWindowFlags.NoTitleBar + ImGuiWindowFlags.AlwaysAutoResize
             + ImGuiWindowFlags.NoFocusOnAppearing + ImGuiWindowFlags.NoNav
         if ImGui.Begin('Kinetic Override: animation log', true, flags) then
-            ImGui.Text('Animation log: ' .. lastLabel)
-            if not clipIndex then ImGui.Text('(no clip index found: sets cannot be named, only lengths)') end
-            if animMove ~= '' then ImGui.Text(animMove) end
-            ImGui.Text('Clip and the set supplying it right now:')
+            local who = lastLabel
+            if #who > 28 then who = who:sub(1, 28) .. '..' end
+            ImGui.Text('Anim log: ' .. who .. (animMove ~= '' and (' | ' .. animMove) or ''))
+            if not clipIndex then ImGui.Text('(no clip index: lengths only)') end
             for _, line in ipairs(animLines) do ImGui.Text(line) end
             if #animHistory > 0 then
                 ImGui.Separator()
-                ImGui.Text('Replacements seen (newest first):')
                 for _, line in ipairs(animHistory) do ImGui.Text(line) end
             end
         end
