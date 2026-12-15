@@ -382,6 +382,11 @@ public class KineticOverrideSystem extends ScriptableSystem {
       + ", V:" + this.playerState;
   }
 
+  // V's state as the last tick saw it, for on-screen debug readouts.
+  public func PlayerState() -> String {
+    return this.playerState;
+  }
+
   private func Register(npc: ref<ScriptedPuppet>, isPlayer: Bool) -> Void {
     this.LoadRules();
     if !IsDefined(npc) || ArraySize(this.rules) == 0 {

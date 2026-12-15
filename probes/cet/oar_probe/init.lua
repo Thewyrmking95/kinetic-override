@@ -10,6 +10,7 @@ local lastLabel = 'nobody yet'
 local lastKey = nil
 local tick = 0
 local vLogged = false
+local vState = ''
 
 local function say(msg)
     print('[OARProbe] ' .. msg)
@@ -164,11 +165,31 @@ registerForEvent('onUpdate', function()
         end
     end
     if #pending > 0 then checkPending() end
+    -- V's state as the rule engine sees it: shown on screen and logged on change,
+    -- so it can be read while playing with the overlay closed.
+    local okState, state = pcall(function()
+        local sys = Game.GetScriptableSystemsContainer():Get(CName.new('KineticOverride.KineticOverrideSystem'))
+        return sys:PlayerState()
+    end)
+    if okState and state and tostring(state) ~= vState then
+        vState = tostring(state)
+        print('[OARProbe] VSTATE' .. vState)
+    end
     local o = lookedAt()
     if o then pcall(remember, o) end
 end)
 
 registerForEvent('onDraw', function()
+    -- Small always-visible readout, also while the overlay is closed.
+    if vState ~= '' then
+        ImGui.SetNextWindowPos(30, 300, ImGuiCond.FirstUseEver)
+        local flags = ImGuiWindowFlags.NoTitleBar + ImGuiWindowFlags.AlwaysAutoResize
+            + ImGuiWindowFlags.NoFocusOnAppearing + ImGuiWindowFlags.NoNav
+        if ImGui.Begin('Kinetic Override: V', true, flags) then
+            ImGui.Text('Kinetic Override sees V:' .. vState)
+        end
+        ImGui.End()
+    end
     if not open then return end
     if ImGui.Begin('Anim Replacer probe') then
         ImGui.Text('Spawn a test NPC in front of V:')
@@ -192,7 +213,7 @@ registerForEvent('onDraw', function()
         ImGui.Text('Bend switch on the remembered NPC (should bend at the chest):')
         npcButtons('KO_Probe', 'Bend (NPC)')
         ImGui.Separator()
-        ImGui.Text('V stands 35 cm high at night (rule). Manual switch:')
+        ImGui.Text('V stands 35 cm high with a weapon out, not crouching (rule). Manual switch:')
         if ImGui.Button('V test ON') then setSwitch(Game.GetPlayer(), 'KO_VProbe', 1.0, 'V') end
         ImGui.SameLine()
         if ImGui.Button('V test OFF') then setSwitch(Game.GetPlayer(), 'KO_VProbe', 0.0, 'V') end
