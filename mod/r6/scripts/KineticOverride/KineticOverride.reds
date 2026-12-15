@@ -225,6 +225,11 @@ public class KineticOverrideSystem extends ScriptableSystem {
   // Debug: with the flat KineticOverride.dryRun set to true, rules are checked but
   // no switch is ever flipped. calls counts the flips made (or skipped).
   private let dryRun: Bool;
+  // Seconds: nothing is flipped until V has been in the world this long (startDelay)
+  // and the character itself has been tracked this long (characterDelay).
+  private let startDelay: Float;
+  private let characterDelay: Float;
+  private let worldReadyAt: Float;
   private let calls: Int32;
 
   public static func Get(game: GameInstance) -> ref<KineticOverrideSystem> {
@@ -242,6 +247,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
     }
     this.loaded = true;
     this.dryRun = TweakDBInterface.GetBool(t"KineticOverride.dryRun", false);
+    this.startDelay = TweakDBInterface.GetFloat(t"KineticOverride.startDelay", 20.0);
+    this.characterDelay = TweakDBInterface.GetFloat(t"KineticOverride.characterDelay", 5.0);
     let names = TweakDBInterface.GetStringArray(t"KineticOverride.rules");
     for name in names {
       let switchName = TweakDBInterface.GetCName(TDBID.Create(name + ".switch"), n"None");
@@ -297,7 +304,10 @@ public class KineticOverrideSystem extends ScriptableSystem {
     let entry = new KOTracked();
     entry.npc = npc;
     entry.isPlayer = isPlayer;
-    entry.readyAt = EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance())) + 3.0;
+    entry.readyAt = EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance())) + this.characterDelay;
+    if isPlayer {
+      this.worldReadyAt = entry.readyAt - this.characterDelay + this.startDelay;
+    }
     let i = 0;
     while i < ArraySize(this.switches) {
       ArrayPush(entry.state, false);
@@ -345,6 +355,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
     env.hour = GameTime.Hours(GameInstance.GetTimeSystem(env.game).GetGameTime());
     env.rain = GameInstance.GetWeatherSystem(env.game).GetRainIntensity() > 0.0;
     let now = EngineTime.ToFloat(GameInstance.GetSimTime(env.game));
+    let worldReady = IsDefined(this.trackedPlayer) && now >= this.worldReadyAt;
     let switchCount = ArraySize(this.switches);
     ArrayResize(this.scratch, switchCount);
     let i = ArraySize(this.tracked) - 1;
@@ -353,7 +364,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
       let npc: ref<ScriptedPuppet> = entry.npc;
       if !IsDefined(npc) {
         ArrayErase(this.tracked, i);
-      } else if now >= entry.readyAt && npc.IsAttached() {
+      } else if worldReady && now >= entry.readyAt && npc.IsAttached() {
         let distance = env.hasPlayer ? Vector4.Distance(npc.GetWorldPosition(), env.playerPos) : -1.0;
         let s = 0;
         while s < switchCount {
