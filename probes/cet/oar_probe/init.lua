@@ -465,17 +465,17 @@ end
 gang.stage = {
     sets = {
         -- name, device with one sequence per clip, device with one sequence per whole combo
-        { 'New',  'kinetic_override\\stage\\ko_stage_ours.ent', 'kinetic_override\\stage\\ko_stage_ours_c.ent' },   -- arms rebuilt as the game builds them
+        { 'New',  'kinetic_override\\stage\\ko_stage_ours.ent', 'kinetic_override\\stage\\ko_stage_ours_c.ent' },   -- one-handed, as in Skyrim (the set fights use)
         { 'RoundTrip', 'kinetic_override\\stage\\ko_stage_old.ent',  'kinetic_override\\stage\\ko_stage_old_c.ent' },    -- the game's clips exported and imported again, unchanged
-        { 'OneHand', 'kinetic_override\\stage\\ko_stage_arms.ent', 'kinetic_override\\stage\\ko_stage_arms_c.ent' },   -- left arm free as in Skyrim (New holds the sword in both hands)
+        { 'TwoHand', 'kinetic_override\\stage\\ko_stage_arms.ent', 'kinetic_override\\stage\\ko_stage_arms_c.ent' },   -- left hand put on the hilt
         { 'Game', 'kinetic_override\\stage\\ko_stage_game.ent', 'kinetic_override\\stage\\ko_stage_game_c.ent' },
     },
     slow = false,   -- quarter speed, to read the poses
     -- whole combos: the parts are sent one after another, each when the one before has run its length
     combos = {
-        { 'combo 01', { 'melee_combo_01_p1', 'melee_combo_01_p2', 'melee_combo_01_p3' }, { 0.53, 0.60, 0.57 } },
-        { 'combo 02', { 'melee_combo_02_p1', 'melee_combo_02_p2', 'melee_combo_02_p3' }, { 0.57, 0.70, 0.97 } },
-        { 'combo close', { 'melee_combo_close_01_p1', 'melee_combo_close_01_p2', 'melee_combo_close_01_p3' }, { 0.60, 0.77, 0.63 } },
+        { 'combo 01', { 'melee_combo_01_p1', 'melee_combo_01_p2', 'melee_combo_01_p3', 'melee_combo_01_p3_recover' } },
+        { 'combo 02', { 'melee_combo_02_p1', 'melee_combo_02_p2', 'melee_combo_02_p3', 'melee_combo_02_p3_recover' } },
+        { 'combo close', { 'melee_combo_close_01_p1', 'melee_combo_close_01_p2', 'melee_combo_close_01_p3', 'melee_combo_close_01_p3_recover' } },
     },
     later = {},
     -- lengths of the game's clips: when a clip has run its length the NPC is sent back to the idle, so a
@@ -486,6 +486,7 @@ gang.stage = {
         melee_combo_close_01_p1 = 0.60, melee_combo_close_01_p2 = 0.77, melee_combo_close_01_p3 = 0.63,
         melee_combo_infinite_attack_01 = 0.73, melee_combo_infinite_attack_02 = 1.30, melee_combo_infinite_attack_03 = 1.43,
         melee_combo_01_p1_from_idle = 0.80, melee_combo_02_p1_from_idle = 0.90,
+        melee_combo_01_p3_recover = 1.00, melee_combo_02_p3_recover = 0.93, melee_combo_close_01_p3_recover = 1.23,
     },
     idle = 'idle_combat',
     instant = false,
@@ -495,6 +496,7 @@ gang.stage = {
         'melee_combo_close_01_p1', 'melee_combo_close_01_p2', 'melee_combo_close_01_p3',
         'melee_combo_infinite_attack_01', 'melee_combo_infinite_attack_02', 'melee_combo_infinite_attack_03',
         'melee_combo_01_p1_from_idle', 'melee_combo_02_p1_from_idle',
+        'melee_combo_01_p3_recover', 'melee_combo_02_p3_recover', 'melee_combo_close_01_p3_recover',
     },
     armed = {}, devices = {}, jobs = {}, current = {},
 }
@@ -651,7 +653,7 @@ function gang.stageDraw()
         end
         print('[OARProbe] STAGE slow motion ' .. tostring(slow) .. ': ' .. how)
     end
-    ImGui.Text('New = two-handed conversion, OneHand = left arm free as in Skyrim, RoundTrip = game clips re-imported')
+    ImGui.Text('New = one-handed conversion (used in fights), TwoHand = left hand on the hilt, RoundTrip = game clips re-imported')
     for c, combo in ipairs(gang.stage.combos) do
         for s, set in ipairs(gang.stage.sets) do
             if ImGui.Button(set[1] .. '##sc' .. c .. '_' .. s) then gang.stagePlay(s, combo[2][1], combo) end

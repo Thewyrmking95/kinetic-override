@@ -32,7 +32,8 @@ $glb = (Get-ChildItem "$b\export" -Recurse -Filter 'ma_corpo_katana_action_comba
 # RESULT 3:30 AM 12-15 (in game): only the stamped set stretched. Keys later than the clip's own end
 # make the game yank the left arm at every clip boundary. NEVER stretch clip times (no stamp).
 #   (main)  two-handed conversion     _old  round trip control     _arms  one-handed conversion (as in Skyrim)
-$variants = @{ '' = @('hands=two'); '_old' = $null; '_arms' = @('weapon=follow') }
+# In-game verdict 3:58 AM 12-15: one-handed looks better, so it is the main set (the one fights use).
+$variants = @{ '' = @('weapon=follow'); '_old' = $null; '_arms' = @('hands=two') }
 foreach ($v in $variants.Keys) {
     Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_katana_test_action$v.anims"
     if ($null -eq $variants[$v]) { Copy-Item $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb"; continue }
@@ -44,7 +45,7 @@ cmd /c "`"$wk\OarWkHost.exe`" `"$game`" `"$b\raw`" `"$b\archive`" Anims 2>&1" | 
 # stage workspots: play one clip on demand (converted set and the game's own, side by side)
 $ws = "$root\work\ws"
 New-Item -ItemType Directory -Force "$ws\gen", "$b\archive\kinetic_override\stage" | Out-Null
-$clips = (python -c "import json;print(' '.join(json.load(open(r'work\skyrim\map.json'))['clips']))").Split(' ')
+$clips = (python -c "import json;print(' '.join(json.load(open(r'work\skyrim\map.json'))['clips']))").Split(' ') | Where-Object { $_ -ne 'idle_combat' }
 Remove-Item "$ws\gen\*.json" -Force -ErrorAction SilentlyContinue
 $stages = @{ 'ours' = "$new\ma_katana_test_action.anims"; 'old' = "$new\ma_katana_test_action_old.anims"
              'arms' = "$new\ma_katana_test_action_arms.anims"; 'game' = "$rel\ma_corpo_katana_action_combat.anims" }
@@ -53,7 +54,7 @@ foreach ($s in $stages.Keys) {
     python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_$s.workspot.json" $stages[$s] idle_combat @clips idle_combat
     python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_$s.ent.json" "kinetic_override\stage\ko_stage_$s.workspot"
     # whole combos as one sequence each: the game moves from part to part itself, no timers from the window
-    python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_${s}_c.workspot.json" $stages[$s] idle_combat 'melee_combo_01_p1+melee_combo_01_p2+melee_combo_01_p3' 'melee_combo_02_p1+melee_combo_02_p2+melee_combo_02_p3' 'melee_combo_close_01_p1+melee_combo_close_01_p2+melee_combo_close_01_p3' idle_combat
+    python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_${s}_c.workspot.json" $stages[$s] idle_combat 'melee_combo_01_p1+melee_combo_01_p2+melee_combo_01_p3+melee_combo_01_p3_recover' 'melee_combo_02_p1+melee_combo_02_p2+melee_combo_02_p3+melee_combo_02_p3_recover' 'melee_combo_close_01_p1+melee_combo_close_01_p2+melee_combo_close_01_p3+melee_combo_close_01_p3_recover' idle_combat
     python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_${s}_c.ent.json" "kinetic_override\stage\ko_stage_${s}_c.workspot"
 }
 Get-ChildItem "$ws\gen" -Filter *.json | ForEach-Object { & "$wk\WolvenKit.CLI.exe" convert deserialize $_.FullName -o "$b\archive\kinetic_override\stage" 2>&1 | Select-String 'rror' }

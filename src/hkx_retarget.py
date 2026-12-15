@@ -362,7 +362,22 @@ def main():
         if a is None:
             print("clip not in the glb:", clip); continue
         dur = max((acc[s["input"]].get("max", [0])[0] for s in a["samplers"]), default=0)
-        hk = hkx_spline.decode(hkx)
+        if ">" in hkx:
+            # "a.hkx>b.hkx": a made-up clip that eases from the last pose of a into the first pose of b
+            # (a recovery for packs that ship none: last slash back to the pack's idle)
+            ha, hb = (hkx_spline.decode(x) for x in hkx.split(">"))
+            F = 13
+            tracks = []
+            for i in range(min(len(ha["tracks"]), len(hb["tracks"]))):
+                (p0, q0), (p1, q1) = ha["tracks"][i][-1], hb["tracks"][i][0]
+                row = []
+                for j in range(F):
+                    e = j / (F - 1); e = e * e * (3 - 2 * e)
+                    row.append(([p0[c] + (p1[c] - p0[c]) * e for c in range(3)], slerp(q0, q1, e)))
+                tracks.append(row)
+            hk = {"tracks": tracks, "frames": F, "duration": dur}
+        else:
+            hk = hkx_spline.decode(hkx)
         tracks, F = hk["tracks"], hk["frames"]
         n = max(2, int(round(dur * 30)) + 1)
         rows = {node: [] for node in order}
