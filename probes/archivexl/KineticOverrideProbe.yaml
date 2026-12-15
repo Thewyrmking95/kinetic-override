@@ -32,6 +32,7 @@ KineticOverrideProbe.VNight.when: [ "time 20-6" ]
 # Debug settings for crash hunting.
 # dryRun true: rules are checked but no switch is flipped.
 KineticOverride.dryRun: false
-# Seconds to wait after V appears, and after each character appears, before flipping.
+# Safety margins in seconds on top of the ready flag (defaults are 3 and 2; wide here for the first run):
+# startDelay after the loading screen ends, characterDelay after a character appears.
 KineticOverride.startDelay: 20.0
 KineticOverride.characterDelay: 5.0

@@ -183,8 +183,8 @@ public class KORule {
 public class KOTracked {
   public let npc: wref<ScriptedPuppet>;
   public let isPlayer: Bool;
-  // Sim time before which this character is left alone (it may still be loading).
-  public let readyAt: Float;
+  // Ticks this character has been tracked while no loading screen was up.
+  public let ticks: Int32;
   // One entry per switch: what we last told the game.
   public let state: array<Bool>;
   // One entry per rule: fixed random number 0-99.
@@ -225,11 +225,15 @@ public class KineticOverrideSystem extends ScriptableSystem {
   // Debug: with the flat KineticOverride.dryRun set to true, rules are checked but
   // no switch is ever flipped. calls counts the flips made (or skipped).
   private let dryRun: Bool;
-  // Seconds: nothing is flipped until V has been in the world this long (startDelay)
-  // and the character itself has been tracked this long (characterDelay).
-  private let startDelay: Float;
-  private let characterDelay: Float;
-  private let worldReadyAt: Float;
+  // Ready flag. The world is ready when the game reports no loading screen (the
+  // LoadingScreen save lock) and V exists, for startTicks ticks in a row. A character
+  // is ready after characterTicks ticks in a ready world. One tick is half a second
+  // of real time; sim time is not used because it can jump during a load.
+  private let startTicks: Int32;
+  private let characterTicks: Int32;
+  private let readyTicks: Int32;
+  private let loadingTicks: Int32;
+  private let worldReady: Bool;
   private let calls: Int32;
 
   public static func Get(game: GameInstance) -> ref<KineticOverrideSystem> {
@@ -247,8 +251,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
     }
     this.loaded = true;
     this.dryRun = TweakDBInterface.GetBool(t"KineticOverride.dryRun", false);
-    this.startDelay = TweakDBInterface.GetFloat(t"KineticOverride.startDelay", 20.0);
-    this.characterDelay = TweakDBInterface.GetFloat(t"KineticOverride.characterDelay", 5.0);
+    this.startTicks = CeilF(TweakDBInterface.GetFloat(t"KineticOverride.startDelay", 3.0) / 0.5);
+    this.characterTicks = CeilF(TweakDBInterface.GetFloat(t"KineticOverride.characterDelay", 2.0) / 0.5);
     let names = TweakDBInterface.GetStringArray(t"KineticOverride.rules");
     for name in names {
       let switchName = TweakDBInterface.GetCName(TDBID.Create(name + ".switch"), n"None");
@@ -287,7 +291,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
   // For the CET probe window and the log.
   public func Describe() -> String {
     return IntToString(ArraySize(this.rules)) + " rules, " + IntToString(ArraySize(this.switches)) + " switches, "
-      + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " tracked, " + IntToString(this.calls) + " switch flips" + (this.dryRun ? " (dry run: none applied)" : "");
+      + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " tracked, " + IntToString(this.calls) + " switch flips" + (this.dryRun ? " (dry run: none applied)" : "")
+      + (this.worldReady ? ", world ready" : ", world NOT ready") + ", loading seen for " + IntToString(this.loadingTicks) + " ticks";
   }
 
   private func Register(npc: ref<ScriptedPuppet>, isPlayer: Bool) -> Void {
@@ -304,10 +309,6 @@ public class KineticOverrideSystem extends ScriptableSystem {
     let entry = new KOTracked();
     entry.npc = npc;
     entry.isPlayer = isPlayer;
-    entry.readyAt = EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance())) + this.characterDelay;
-    if isPlayer {
-      this.worldReadyAt = entry.readyAt - this.characterDelay + this.startDelay;
-    }
     let i = 0;
     while i < ArraySize(this.switches) {
       ArrayPush(entry.state, false);
@@ -354,8 +355,16 @@ public class KineticOverrideSystem extends ScriptableSystem {
     }
     env.hour = GameTime.Hours(GameInstance.GetTimeSystem(env.game).GetGameTime());
     env.rain = GameInstance.GetWeatherSystem(env.game).GetRainIntensity() > 0.0;
-    let now = EngineTime.ToFloat(GameInstance.GetSimTime(env.game));
-    let worldReady = IsDefined(this.trackedPlayer) && now >= this.worldReadyAt;
+    let loading = this.IsLoading(env.game);
+    if loading {
+      this.loadingTicks += 1;
+    }
+    if loading || !env.hasPlayer {
+      this.readyTicks = 0;
+    } else {
+      this.readyTicks += 1;
+    }
+    this.worldReady = this.readyTicks >= this.startTicks;
     let switchCount = ArraySize(this.switches);
     ArrayResize(this.scratch, switchCount);
     let i = ArraySize(this.tracked) - 1;
@@ -364,37 +373,56 @@ public class KineticOverrideSystem extends ScriptableSystem {
       let npc: ref<ScriptedPuppet> = entry.npc;
       if !IsDefined(npc) {
         ArrayErase(this.tracked, i);
-      } else if worldReady && now >= entry.readyAt && npc.IsAttached() {
-        let distance = env.hasPlayer ? Vector4.Distance(npc.GetWorldPosition(), env.playerPos) : -1.0;
-        let s = 0;
-        while s < switchCount {
-          this.scratch[s] = false;
-          s += 1;
-        }
-        let r = 0;
-        while r < ArraySize(this.rules) {
-          let rule = this.rules[r];
-          if Equals(rule.forPlayer, entry.isPlayer) && !this.scratch[rule.switchIndex] && rule.Holds(npc, distance, entry.rolls[r], env) {
-            this.scratch[rule.switchIndex] = true;
-          }
-          r += 1;
-        }
-        s = 0;
-        while s < switchCount {
-          if NotEquals(this.scratch[s], entry.state[s]) {
-            entry.state[s] = this.scratch[s];
-            this.calls += 1;
-            if !this.dryRun {
-              AnimationControllerComponent.SetAnimWrapperWeight(npc, this.switches[s], this.scratch[s] ? 1.0 : 0.0);
-            }
-          }
-          s += 1;
+      } else if !loading && npc.IsAttached() {
+        entry.ticks += 1;
+        if this.worldReady && entry.ticks >= this.characterTicks {
+          this.Evaluate(entry, npc, env, switchCount);
         }
       }
       i -= 1;
     }
     if ArraySize(this.tracked) > 0 {
       this.Schedule();
+    }
+  }
+
+  // True while the game holds the save lock it sets during loading screens and menus.
+  private func IsLoading(game: GameInstance) -> Bool {
+    let locks: array<gameSaveLock>;
+    GameInstance.IsSavingLocked(game, locks);
+    for lock in locks {
+      if Equals(lock.reason, gameSaveLockReason.LoadingScreen) || Equals(lock.reason, gameSaveLockReason.MainMenu) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private func Evaluate(entry: ref<KOTracked>, npc: ref<ScriptedPuppet>, env: ref<KOEnv>, switchCount: Int32) -> Void {
+    let distance = env.hasPlayer ? Vector4.Distance(npc.GetWorldPosition(), env.playerPos) : -1.0;
+    let s = 0;
+    while s < switchCount {
+      this.scratch[s] = false;
+      s += 1;
+    }
+    let r = 0;
+    while r < ArraySize(this.rules) {
+      let rule = this.rules[r];
+      if Equals(rule.forPlayer, entry.isPlayer) && !this.scratch[rule.switchIndex] && rule.Holds(npc, distance, entry.rolls[r], env) {
+        this.scratch[rule.switchIndex] = true;
+      }
+      r += 1;
+    }
+    s = 0;
+    while s < switchCount {
+      if NotEquals(this.scratch[s], entry.state[s]) {
+        entry.state[s] = this.scratch[s];
+        this.calls += 1;
+        if !this.dryRun {
+          AnimationControllerComponent.SetAnimWrapperWeight(npc, this.switches[s], this.scratch[s] ? 1.0 : 0.0);
+        }
+      }
+      s += 1;
     }
   }
 }
