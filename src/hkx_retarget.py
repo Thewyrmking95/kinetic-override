@@ -360,6 +360,18 @@ def main():
         model[A["ar"]] = m
         model[A["fo"]] = qmul(m, qmul(rest_fo, axis_angle(A["h"], th)))
 
+    def dec(spec):
+        # "file.hkx#0.2-0.9" = only that stretch of the clip, in seconds; the markers come along
+        path, _, rng = spec.partition("#")
+        h = dict(hkx_spline.decode(path)); h["notes"] = hkx_notes.notes(path)
+        if rng:
+            fd = h["frameDuration"]; t0, t1 = (float(x) for x in rng.split("-"))
+            f0 = max(0, int(round(t0 / fd))); f1 = min(h["frames"] - 1, int(round(t1 / fd)))
+            h["tracks"] = [tr[f0:f1 + 1] for tr in h["tracks"]]
+            h["frames"] = f1 - f0 + 1; h["duration"] = (f1 - f0) * fd
+            h["notes"] = [(t - f0 * fd, x) for t, x in h["notes"] if f0 * fd - 1e-4 <= t <= f1 * fd + 1e-4]
+        return h
+
     for clip, hkx in clip_map.items():
         a = next((x for x in js["animations"] if x.get("name") == clip), None)
         if a is None:
@@ -371,7 +383,7 @@ def main():
             # "a.hkx+>b.hkx": all of a first, then the same ease, as long as a itself (a missed swing:
             # the slash followed by its recovery)
             whole = "+>" in hkx
-            ha, hb = (hkx_spline.decode(x) for x in hkx.replace("+>", ">").split(">"))
+            ha, hb = (dec(x) for x in hkx.replace("+>", ">").split(">"))
             F = ha["frames"] + 1 if whole else 13
             tracks = []
             for i in range(min(len(ha["tracks"]), len(hb["tracks"]))):
@@ -385,7 +397,7 @@ def main():
                 F = len(tracks[0])
             hk = {"tracks": tracks, "frames": F, "duration": dur}
         else:
-            hk = hkx_spline.decode(hkx)
+            hk = dec(hkx)
         tracks, F = hk["tracks"], hk["frames"]
         # "lengths" in the map: a clip may get a new length ("source" = the Skyrim clip's own). The whole
         # clip is retimed evenly at the end: every key of every bone, the constant tracks and the events.
@@ -604,9 +616,9 @@ def main():
         src_hkx = hkx.replace("+>", ">").split(">")[0] if (">" not in hkx or "+>" in hkx) else None
         ex = a.get("extras") or {}
         if src_hkx and isinstance(ex.get("animEvents"), list):
-            sn = hkx_notes.notes(src_hkx)
-            sdur = hkx_spline.decode(src_hkx)["duration"] if "+>" in hkx else hk["duration"]
-            part = (hkx_spline.decode(src_hkx)["frames"] - 1) / float(F - 1) if "+>" in hkx else 1.0
+            sn = dec(src_hkx)["notes"]
+            sdur = dec(src_hkx)["duration"] if "+>" in hkx else hk["duration"]
+            part = (dec(src_hkx)["frames"] - 1) / float(F - 1) if "+>" in hkx else 1.0
             total = int(round(new_dur * 30))
             def fr(t):
                 return max(0, min(total, int(round(t / sdur * part * new_dur * 30)))) if sdur > 0 else 0
