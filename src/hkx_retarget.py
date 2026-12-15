@@ -108,6 +108,8 @@ def main():
     # stays on the weapon in the right hand, as far from it as in the game's clip. Without it the two
     # weapon bones end up half a metre apart, because the Skyrim swing is one-handed.
     weapon_follow = "weapon=follow" in sys.argv[5:] and not keep_arms
+    # arms=copy carries the arm bones over one to one, roll included (the first, faulty way; kept to compare)
+    fix_arms = not keep_arms and "arms=copy" not in sys.argv[5:]
     clip_map = json.load(open(map_path, encoding="utf-8"))["clips"]
     js, binc = load(src)
     binc = bytearray(binc)
@@ -225,6 +227,132 @@ def main():
 
     WL, WR, LH, RH = (names[x] for x in ("WeaponLeft", "WeaponRight", "LeftHand", "RightHand"))
 
+    # ---- arms the way this game builds them -------------------------------------------------------
+    # Skyrim animators roll the upper arm and collar bone freely (120 degrees in one frame was seen):
+    # Skyrim's twist bones hide it. Here the skin follows the arm bones directly, so a copied roll
+    # wrings the shoulder and sleeve. The game's own clips bend the elbow as a pure hinge and keep the
+    # collar bone free of roll; forearm turn (palm up or down) lives in the hand bone. So: take from
+    # Skyrim only where the collar bone, upper arm and forearm POINT and how the hand is turned, and
+    # work the roll out from the elbow hinge.
+    def axis_angle(h, th):
+        s = math.sin(th / 2)
+        return [h[0] * s, h[1] * s, h[2] * s, math.cos(th / 2)]
+
+    def hinge_of(node):
+        """Axis the game turns this bone about (in the bone's rest frame) and the angles it uses."""
+        rest_l = nodes[node].get("rotation", ID)
+        ref, acc_ax, lo, hi, agree, cnt = None, [0.0, 0.0, 0.0], 0.0, 0.0, 0.0, 0
+        for an in js["animations"]:
+            for c in an["channels"]:
+                if c["target"].get("node") != node or c["target"].get("path") != "rotation":
+                    continue
+                for q in read(an["samplers"][c["sampler"]]["output"]):
+                    d = qmul(qconj(rest_l), list(q))
+                    if d[3] < 0:
+                        d = [-x for x in d]
+                    s = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2)
+                    ang = 2 * math.atan2(s, d[3])
+                    if ang < 0.35:
+                        continue
+                    ax = [d[0] / s, d[1] / s, d[2] / s]
+                    if ref is None:
+                        ref = ax
+                    dt = sum(ax[i] * ref[i] for i in range(3))
+                    if dt < 0:
+                        ax = [-x for x in ax]; ang = -ang; dt = -dt
+                    acc_ax = [acc_ax[i] + ax[i] for i in range(3)]
+                    lo, hi = min(lo, ang), max(hi, ang); agree += dt; cnt += 1
+        h = unit(acc_ax)
+        if -lo > hi:            # make bending the positive way
+            h, lo, hi = [-x for x in h], -hi, -lo
+        return h, lo, hi, (agree / cnt if cnt else 0.0), cnt
+
+    arms = []
+    for cs, ss in (("Left", "L"), ("Right", "R")):
+        sh, ar, fo, ha = (names[cs + x] for x in ("Shoulder", "Arm", "ForeArm", "Hand"))
+        h, lo, hi, agree, cnt = hinge_of(fo)
+        print("  %s elbow hinge axis (%.2f %.2f %.2f), game bends it %.0f to %.0f deg, axis agreement %.3f over %d keys" % (
+            cs, h[0], h[1], h[2], math.degrees(lo), math.degrees(hi), agree, cnt))
+        a_ = unit(nodes[fo].get("translation", [1, 0, 0])); b_ = unit(nodes[ha].get("translation", [1, 0, 0]))
+        rf = nodes[fo].get("rotation", ID)
+        th0 = max((sum(a_[j] * qrot(qmul(rf, axis_angle(h, -1.5 + 0.005 * i)), b_)[j] for j in range(3)), -1.5 + 0.005 * i)
+                  for i in range(601))[1]
+        print("  %s arm is straight at %.0f deg on that hinge" % (cs, math.degrees(th0)))
+        arms.append({"sh": sh, "ar": ar, "fo": fo, "ha": ha, "h": h, "lo": lo, "hi": hi, "th0": th0,
+                     "a": unit(nodes[fo].get("translation", [1, 0, 0])), "b": unit(nodes[ha].get("translation", [1, 0, 0])),
+                     "to_arm": unit(nodes[ar].get("translation", [1, 0, 0])),
+                     "cl": sidx["NPC %s Clavicle" % ss], "ua": sidx["NPC %s UpperArm" % ss],
+                     "fa": sidx["NPC %s Forearm" % ss], "hd": sidx["NPC %s Hand" % ss]})
+
+    def roll_plan(seq):
+        """Roll per key from the keys where the elbow shows it: no jumps of a full turn, straight
+        moments bridged, a light smoothing; returns the plan and the largest step between keys."""
+        n = len(seq); good = [i for i in range(n) if seq[i] is not None]
+        if not good:
+            return [0.0] * n, 0.0
+        out = [0.0] * n; last = None; kept = []
+        for i in good:
+            p = seq[i]
+            if last is not None:
+                while p - out[last] > math.pi: p -= 2 * math.pi
+                while p - out[last] < -math.pi: p += 2 * math.pi
+                # no shoulder rolls 90 degrees in 1/30 s or winds past half a turn: a misread key
+                if abs(p - out[last]) > 1.6 * (i - last) or abs(p) > 2.8:
+                    seq[i] = None
+                    continue
+            out[i] = p; last = i; kept.append(i)
+        good = kept
+        for i in range(n):
+            if seq[i] is None:
+                lo = max((j for j in good if j < i), default=None); hi = min((j for j in good if j > i), default=None)
+                if lo is None: out[i] = out[hi]
+                elif hi is None: out[i] = out[lo]
+                else: out[i] = out[lo] + (out[hi] - out[lo]) * (i - lo) / (hi - lo)
+        for _ in range(2):
+            out = [out[i] if i in (0, n - 1) else 0.25 * out[i - 1] + 0.5 * out[i] + 0.25 * out[i + 1] for i in range(n)]
+        return out, max((abs(out[i] - out[i - 1]) for i in range(1, n)), default=0.0)
+
+    def fix_arm(A, model, rot, pos, dir_s, plan, k):
+        cl, ua, fa, hd = A["cl"], A["ua"], A["fa"], A["hd"]
+        # collar bone: only its swing away from where it rests on the chest, no roll
+        par = sk[cl]["parent"]
+        rest_dir = qrot(rot[par], qrot(sk[cl]["rot"], sk[ua]["pos"][:3]))
+        swing = arc(dir_s(rest_dir), dir_s(sub(pos[ua], pos[cl])))
+        model[A["sh"]] = qmul(swing, qmul(model[parent[A["sh"]]], nodes[A["sh"]].get("rotation", ID)))
+        # upper arm and forearm: directions from Skyrim, elbow as a hinge
+        u = dir_s(sub(pos[fa], pos[ua])); f = dir_s(sub(pos[hd], pos[fa]))
+        want = max(-1.0, min(1.0, sum(u[i] * f[i] for i in range(3))))
+        rest_fo = nodes[A["fo"]].get("rotation", ID)
+        # the same bend angle can be reached on both sides of the straight arm; only the side the
+        # elbow really bends to is allowed, the other one would turn the upper arm half round
+        best = None
+        steps = 300
+        for i in range(steps + 1):
+            th = A["th0"] + 2.8 * i / steps
+            g = qrot(qmul(rest_fo, axis_angle(A["h"], th)), A["b"])
+            e = abs(sum(A["a"][j] * g[j] for j in range(3)) - want)
+            if best is None or e < best[0] - 1e-9:
+                best = (e, th, g)
+        th, g = best[1], best[2]
+        sn = math.sqrt(max(0.0, 1.0 - want * want))
+        # m0 = upper arm aimed with the least roll under the collar bone. The elbow adds a roll about
+        # the arm's own length (phi). A straight arm gives no roll at all, so the roll is first
+        # collected for the whole clip (plan is None), bridged over the straight moments and evened
+        # out, and only then used: otherwise the upper arm can spin half a turn between two keys.
+        par_m = qmul(model[A["sh"]], nodes[A["ar"]].get("rotation", ID))
+        m0 = qmul(arc(qrot(par_m, A["a"]), u), par_m)
+        if plan is None:
+            phi = None
+            if sn > 0.26:
+                d = qmul(frame_to_frame(A["a"], g, u, f), qconj(m0))
+                phi = 2 * math.atan2(d[0] * u[0] + d[1] * u[1] + d[2] * u[2], d[3])
+                phi = (phi + math.pi) % (2 * math.pi) - math.pi
+            A["seq"].append(phi)
+            return
+        m = qmul(axis_angle(u, plan[k]), m0)
+        model[A["ar"]] = m
+        model[A["fo"]] = qmul(m, qmul(rest_fo, axis_angle(A["h"], th)))
+
     for clip, hkx in clip_map.items():
         a = next((x for x in js["animations"] if x.get("name") == clip), None)
         if a is None:
@@ -251,7 +379,15 @@ def main():
                 return qmul(pq, g_rot(i, t)), [pp[j] + r[j] for j in range(3)]
             return g_rot(i, t), g_pos(i, t)
         wl_rot, wl_pos, gap = [], [], []
-        for k in range(n):
+        for A in arms:
+            A["seq"] = []; A["plan"] = None
+        for pas, k in [(0, k) for k in range(n if fix_arms else 0)] + [(1, k) for k in range(n)]:
+            if pas == 1 and k == 0 and fix_arms:
+                for A in arms:
+                    A["plan"], step = roll_plan(A["seq"])
+                    report.append("%s upper arm roll %.0f to %.0f deg, at most %.0f deg between keys (elbow readable in %d of %d keys)" % (
+                        nodes[A["ar"]]["name"], math.degrees(min(A["plan"])), math.degrees(max(A["plan"])), math.degrees(step),
+                        sum(1 for x in A["seq"] if x is not None), n))
             u = k / (n - 1) * (F - 1)
             lo = min(int(u), F - 2) if F > 1 else 0
             fr = u - lo
@@ -273,6 +409,17 @@ def main():
                     model[node] = qmul(qmul(qmul(conv, d), qconj(conv)), rc)
                 else:
                     model[node] = qmul(model[p], nodes[node].get("rotation", ID))
+            if fix_arms:
+                dir_s = lambda v: unit(qrot(conv, qrot(inv_root, v)))
+                for arm in arms:
+                    fix_arm(arm, model, rot, pos, dir_s, arm["plan"] if pas else None, k)
+                if pas == 0:
+                    continue
+                for node in order:      # bones that only hold their rest pose follow the corrected arms
+                    if node not in mapped:
+                        model[node] = qmul(model[parent[node]], nodes[node].get("rotation", ID))
+            for node in order:
+                p = parent[node]
                 pm = model[p] if p in model else hp_rot
                 q = qnorm(qmul(qconj(pm), model[node]))
                 prev = rows[node][-1] if rows[node] else None
