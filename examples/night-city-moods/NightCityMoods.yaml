@@ -1,4 +1,4 @@
-# Night City Moods: example pack for Kinetic Override, part 2 of 2 (TweakXL, r6\tweaks).
+# Night City Moods: TEST / EXAMPLE pack for Kinetic Override, part 2 of 2 (TweakXL, r6\tweaks).
 # Says when each switch from NightCityMoods.xl is on.
 KineticOverride.rules:
   $type: array:String

@@ -1,7 +1,7 @@
 # Fresh-install test: installs the release zips as separate MO2 mods, the way a player
 # would, plus the CET test window as a third mod (it is our tool, not in any zip):
 #   Kinetic Override                       <- KineticOverride-<version>.zip
-#   Kinetic Override - Night City Moods    <- KineticOverride-NightCityMoods-<version>.zip
+#   Kinetic Override - Night City Moods    <- KineticOverride-ExamplePack-NightCityMoods-<version>.zip
 #   Kinetic Override - Test Window (dev)   <- probes\cet\oar_probe
 # Removes the old all-in-one test mod and ticks the three mods in the test profile.
 # Run with the game closed, after build_release.ps1. If MO2 is open, press F5 in it after.
@@ -23,7 +23,7 @@ function Fill($name, $zipPattern) {
 }
 $names = @('Kinetic Override', 'Kinetic Override - Night City Moods', 'Kinetic Override - Test Window (dev)')
 Fill $names[0] '^KineticOverride-\d[\d.]*\.zip$'
-Fill $names[1] '^KineticOverride-NightCityMoods-'
+Fill $names[1] '^KineticOverride-ExamplePack-NightCityMoods-'
 $cet = "$mods\$($names[2])\bin\x64\plugins\cyber_engine_tweaks\mods\oar_probe"
 if (Test-Path "$mods\$($names[2])") { Remove-Item "$mods\$($names[2])" -Recurse -Force }
 New-Item -ItemType Directory -Force $cet | Out-Null

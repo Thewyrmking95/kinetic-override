@@ -29,7 +29,7 @@ redscript. A pack is a separate mod that needs Kinetic Override.
 | Zip | For | Contents |
 | --- | --- | --- |
 | `KineticOverride-<version>.zip` | Players | The two files above. |
-| `KineticOverride-NightCityMoods-<version>.zip` | Players | The example pack, ready to install: `archive\pc\mod\NightCityMoods.xl` and `r6\tweaks\KineticOverride\NightCityMoods.yaml`. |
+| `KineticOverride-ExamplePack-NightCityMoods-<version>.zip` | Players | A test / example pack, not a finished animation mod, ready to install: `archive\pc\mod\NightCityMoods.xl` and `r6\tweaks\KineticOverride\NightCityMoods.yaml`. |
 | `KineticOverride-PackTool-<version>.zip` | Pack authors | The group tool and the example pack sources. |
 
 Tested in December 2026 with the engine and the pack installed as two separate mods in
@@ -107,7 +107,7 @@ the repository; `src\build_xl_probe.ps1` rebuilds them.
 Interactions keep working: an NPC using a vending machine played the machine's own
 animation over a pack's walk and idle set (seen in game once, not tested further).
 
-### Example pack with no animation files: Night City Moods
+### Test / example pack with no animation files: Night City Moods
 
 `examples\night-city-moods` is a complete pack that ships no animation files at all. The game
 already has walk styles made for a few scripted characters (drunk, in pain, cold, sad, old
