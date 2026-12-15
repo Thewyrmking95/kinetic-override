@@ -13,8 +13,10 @@ $an = "$b\archive\kinetic_override\probe"
 New-Item -ItemType Directory -Force $an, "$b\out" | Out-Null
 Copy-Item "$root\probes\build\archive\oar_probe\anims\wa_probe_l.anims"  "$an\wa_arm.anims"
 Copy-Item "$root\probes\build\archive\oar_probe\anims\wa_probe_lb.anims" "$an\wa_arm_bend.anims"
-Copy-Item "$root\work\vanilla\base\animations\player\female\body\player_locomotion.anims" "$an\v_wa_copy.anims"
-Copy-Item "$root\probes\vbuild\archive\oar_probe\anims\pwa_probe_low.anims" "$an\v_wa_low.anims"  # from build_v_probe.ps1
+# V test sets from build_v_probe.ps1: switched "float" set + always-on "sink" override of the vanilla path
+Copy-Item "$root\probes\vbuild\archive\oar_probe\anims\pwa_probe_float.anims" "$an\v_wa_float.anims"
+$van = "$b\archive\base\animations\player\female\body"; New-Item -ItemType Directory -Force $van | Out-Null
+Copy-Item "$root\probes\vbuild\archive\oar_probe\anims\pwa_probe_sink.anims" "$van\player_locomotion.anims"
 & $cli pack "$b\archive" -o "$b\out" 2>&1 | Select-String 'Error|Finished'
 
 $am = "$mod\archive\pc\mod"; $cet = "$mod\bin\x64\plugins\cyber_engine_tweaks\mods\oar_probe"

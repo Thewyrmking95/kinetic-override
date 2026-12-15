@@ -6,7 +6,8 @@ offset), so the limb visibly sticks out whatever the local axis convention is.
 Only the binary buffer changes; JSON (names, extras) stays byte-identical.
 
 An argument of the form Bone@dx,dy,dz instead adds that offset (metres, in the
-bone's parent space) to every translation key of the bone.
+bone's parent space) to every translation key of the bone; children:Bone@dx,dy,dz
+does that for every direct child of Bone (moves a whole rig, controls included).
 
 usage: glb_probe_edit.py in.glb out.glb [degrees] [Bone:Child | Bone@dx,dy,dz ...]
 """
@@ -79,7 +80,12 @@ def main():
     offsets = {}
     for s in shifts:
         bone, vec = s.split("@")
-        offsets[names[bone]] = [float(x) for x in vec.split(",")]
+        d = [float(x) for x in vec.split(",")]
+        if bone.startswith("children:"):
+            for c in js["nodes"][names[bone[9:]]].get("children", []):
+                offsets[c] = d
+        else:
+            offsets[names[bone]] = d
     tdone = set()
     tkeys = 0
     for a in js["animations"]:

@@ -192,11 +192,7 @@ registerForEvent('onDraw', function()
         ImGui.Text('Bend switch on the remembered NPC (should bend at the chest):')
         npcButtons('KO_Probe', 'Bend (NPC)')
         ImGui.Separator()
-        ImGui.Text('V: untouched copy of the game\'s own set (expect no change):')
-        if ImGui.Button('V copy ON') then setSwitch(Game.GetPlayer(), 'KO_VCopy', 1.0, 'V') end
-        ImGui.SameLine()
-        if ImGui.Button('V copy OFF') then setSwitch(Game.GetPlayer(), 'KO_VCopy', 0.0, 'V') end
-        ImGui.Text('V: edited set (V stands 35 cm lower):')
+        ImGui.Text('V should stand 35 cm LOW all the time. Switch on = 35 cm HIGH:')
         if ImGui.Button('V test ON') then setSwitch(Game.GetPlayer(), 'KO_VProbe', 1.0, 'V') end
         ImGui.SameLine()
         if ImGui.Button('V test OFF') then setSwitch(Game.GetPlayer(), 'KO_VProbe', 0.0, 'V') end

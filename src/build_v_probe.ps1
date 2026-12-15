@@ -1,8 +1,9 @@
-# Builds the test set for V: a copy of the game's player_locomotion set with the Hips
-# lowered by 35 cm in every clip. V's rig is IK driven, so rotating arm or spine bones
-# (the NPC probe edit) changes nothing visible; moving the Hips moves the whole body
-# and the first-person camera with it.
-# Output: probes\vbuild\archive\oar_probe\anims\pwa_probe_low.anims
+# Builds two test sets for V from the game's player_locomotion set. V's rig is driven by
+# control and IK joints, so editing single body bones (arm, spine, even Hips) is overruled.
+# These move EVERY direct child of Root, controls included, in all 89 clips:
+#   pwa_probe_sink.anims  : 35 cm down  (installed as a whole-file override, always on)
+#   pwa_probe_float.anims : 35 cm up    (installed as the switched set KO_VProbe)
+# Output: probes\vbuild\archive\oar_probe\anims\
 $ErrorActionPreference = 'Stop'
 $root = 'D:\Claude Modding\CP 2077\AnimReplacer'
 $wk   = "$root\tools\WolvenKit.Console"
@@ -12,7 +13,9 @@ Set-Location $root
 if (Test-Path $b) { Remove-Item $b -Recurse -Force }
 $aAn = "$b\archive\oar_probe\anims"; $rAn = "$b\raw\oar_probe\anims"
 New-Item -ItemType Directory -Force $aAn, $rAn | Out-Null
-Copy-Item "$root\work\vanilla\base\animations\player\female\body\player_locomotion.anims" "$aAn\pwa_probe_low.anims"
-python -I src\glb_probe_edit.py "$root\work\raw_player\player_locomotion.anims.glb" "$rAn\pwa_probe_low.anims.glb" 0 'Hips@0,-0.35,0' | Select-String 'edited'
+foreach ($v in @(@('sink', 'children:Root@0,-0.35,0'), @('float', 'children:Root@0,0.35,0'))) {
+  Copy-Item "$root\work\vanilla\base\animations\player\female\body\player_locomotion.anims" "$aAn\pwa_probe_$($v[0]).anims"
+  python -I src\glb_probe_edit.py "$root\work\raw_player\player_locomotion.anims.glb" "$rAn\pwa_probe_$($v[0]).anims.glb" 0 $v[1] | Select-String 'edited translation'
+}
 cmd /c "`"$wk\OarWkHost.exe`" `"$game`" `"$b\raw`" `"$b\archive`" Anims 2>&1" | Select-String 'Error|Imported'
 Get-ChildItem $aAn | ForEach-Object { '{0,10}  {1}  {2}' -f $_.Length, $_.LastWriteTime, $_.Name }
