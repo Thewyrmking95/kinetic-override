@@ -422,6 +422,30 @@ public class KineticOverrideSystem extends ScriptableSystem {
     if IsDefined(player) {
       text += " dist " + IntToString(RoundF(Vector4.Distance(npc.GetWorldPosition(), player.GetWorldPosition())));
     }
+    // Per rule: does it hold now (Y/n), this NPC's fixed roll, and what the engine
+    // last told the game for the rule's switch (ON/off). Reads the tracked list
+    // without the request queue, which is acceptable for a debug readout only.
+    let entry: ref<KOTracked>;
+    for candidate in this.tracked {
+      if candidate.npc == npc {
+        entry = candidate;
+      }
+    }
+    if !IsDefined(entry) {
+      return text + " | NOT TRACKED";
+    }
+    let env = this.MakeEnv();
+    let distance = env.hasPlayer ? Vector4.Distance(npc.GetWorldPosition(), env.playerPos) : -1.0;
+    text += " | ticks " + IntToString(entry.ticks);
+    let r = 0;
+    while r < ArraySize(this.rules) {
+      let rule = this.rules[r];
+      if !rule.forPlayer && r < ArraySize(entry.rolls) && rule.switchIndex < ArraySize(entry.state) {
+        text += " " + rule.name + "=" + (rule.Holds(npc, distance, entry.rolls[r], env) ? "Y" : "n")
+          + "/roll" + IntToString(entry.rolls[r]) + "/" + (entry.state[rule.switchIndex] ? "ON" : "off");
+      }
+      r += 1;
+    }
     return text;
   }
 
@@ -471,8 +495,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
     GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(tick, 0.5, false);
   }
 
-  private func Tick() -> Void {
-    this.ticking = false;
+  // Reads everything that is the same for all characters right now.
+  private func MakeEnv() -> ref<KOEnv> {
     let env = new KOEnv();
     env.game = this.GetGameInstance();
     let player = GetPlayer(env.game);
@@ -481,12 +505,18 @@ public class KineticOverrideSystem extends ScriptableSystem {
       env.playerPos = player.GetWorldPosition();
       env.playerCombat = player.IsInCombat();
       env.ReadPlayer(player);
-      // V can attach before this system exists, so pick V up here as well.
-      this.Register(player, true);
     }
     env.hour = GameTime.Hours(GameInstance.GetTimeSystem(env.game).GetGameTime());
     env.rain = GameInstance.GetWeatherSystem(env.game).GetRainIntensity() > 0.0;
+    return env;
+  }
+
+  private func Tick() -> Void {
+    this.ticking = false;
+    let env = this.MakeEnv();
     if env.hasPlayer {
+      // V can attach before this system exists, so pick V up here as well.
+      this.Register(GetPlayer(env.game), true);
       this.playerState = env.DescribePlayer() + " | hour " + IntToString(env.hour) + (env.rain ? " rain" : "");
     }
     let loading = this.IsLoading(env.game);

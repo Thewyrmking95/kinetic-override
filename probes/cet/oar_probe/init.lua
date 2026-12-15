@@ -222,7 +222,7 @@ registerForEvent('onUpdate', function()
         if okNpc and text then
             nState = tostring(text)
             -- Distance changes all the time: leave it out of the logged line.
-            local key = lastLabel .. ':' .. nState:gsub(' dist %-?%d+', '')
+            local key = lastLabel .. ':' .. nState:gsub(' dist %-?%d+', ''):gsub(' ticks %d+', '')
             if key ~= nKey then
                 nKey = key
                 print('[OARProbe] NSTATE ' .. key)
