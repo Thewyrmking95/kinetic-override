@@ -147,7 +147,8 @@ function gang.find(words, fallback)
         local low, all = name:lower(), true
         for _, w in ipairs(words) do if not low:find(w, 1, true) then all = false end end
         -- skip quest-only and special variants: plain street fighters behave most normally
-        if all and not low:find('boss', 1, true) and not low:find('_q%d') and not low:find('sq%d') and not low:find('mq%d') then
+        -- the name must END in _ma: a bare '_ma' also matches '_maelstrom' on a woman's record
+        if all and low:sub(-3) == '_ma' and not low:find('boss', 1, true) and not low:find('_q%d') and not low:find('sq%d') and not low:find('mq%d') then
             return name
         end
     end
