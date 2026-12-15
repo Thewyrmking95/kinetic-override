@@ -24,6 +24,17 @@ Copy the `r6` folder from `mod\` (or from the release zip) into the game folder,
 install it as one mod in a mod manager. It needs RED4ext, ArchiveXL, TweakXL and
 redscript. A pack is a separate mod that needs Kinetic Override.
 
+`src\build_release.ps1` writes three zips, none of which contains animation or game files:
+
+| Zip | For | Contents |
+| --- | --- | --- |
+| `KineticOverride-<version>.zip` | Players | The two files above. |
+| `KineticOverride-NightCityMoods-<version>.zip` | Players | The example pack, ready to install: `archive\pc\mod\NightCityMoods.xl` and `r6\tweaks\KineticOverride\NightCityMoods.yaml`. |
+| `KineticOverride-PackTool-<version>.zip` | Pack authors | The group tool and the example pack sources. |
+
+Tested in December 2026 with the engine and the pack installed as two separate mods in
+Mod Organizer 2, straight from the zips.
+
 ## How a pack works (Milestone 2, December 2026)
 
 A pack ships no edited game files and no code:
@@ -207,11 +218,15 @@ Things that cost time, so nobody repeats them:
 
 ## Still to do
 
-- Male V, and conditions meant for V (crouching, held weapon, stance).
-- Test the conditions marked "No" above, and add more (location, faction).
+- Male V.
+- Test the conditions marked "No" or "Detection only" above, and add more (fear, location, faction).
 - A per-character "ready" signal from the game, to replace the fixed waits after loading.
 - Rules for which clips a set must contain and how sets blend.
-- An example pack with a real animation instead of test poses.
+- An animation log: which sets and switches a character has, which rule replaced what, and
+  which set is supplying each clip. The game has no call for "the clip playing now", but
+  `GetAnimationDuration(clipName)` follows switched sets (a hurt man's `walk_0` reads 3.47 s,
+  3.00 s in the rain, 7.17 s drunk, 3.10 s normally), so a clip's length identifies its set.
+- A live condition editor.
 
 ## Repository layout
 
