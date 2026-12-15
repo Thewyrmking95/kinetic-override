@@ -215,6 +215,59 @@ local function setSpawnedHealth(percent)
     say(msg)
 end
 
+-- Make the spawned NPCs walk: they pace between where V stood when the button was
+-- pressed and a point 14 m ahead, turning round every 14 seconds, until stopped.
+local patrol = { on = false, a = nil, b = nil, toB = true, nextAt = 0 }
+
+local function sendWalk(ent, pos, n)
+    -- spread the group sideways a little so they do not all aim at one spot
+    local side = ((n % 6) - 2.5) * 1.0
+    local wp = NewObject('WorldPosition')
+    wp:SetVector4(wp, Vector4.new(pos.x + patrol.sx * side, pos.y + patrol.sy * side, pos.z, 1.0))
+    local spec = NewObject('AIPositionSpec')
+    spec:SetWorldPosition(spec, wp)
+    local cmd = NewObject('handle:AIMoveToCommand')
+    cmd.movementTarget = spec
+    cmd.rotateEntityTowardsFacingTarget = false
+    cmd.ignoreNavigation = false
+    cmd.desiredDistanceFromTarget = 1
+    cmd.movementType = 'Walk'
+    cmd.finishWhenDestinationReached = true
+    ent:GetAIControllerComponent():SendCommand(cmd)
+end
+
+local function patrolStep()
+    local target = patrol.toB and patrol.b or patrol.a
+    local sent, failed, lastErr = 0, 0, nil
+    for n, id in ipairs(spawned) do
+        local ok, err = pcall(function()
+            local ent = Game.FindEntityByID(id)
+            if ent then sendWalk(ent, target, n - 1) end
+        end)
+        if ok then sent = sent + 1 else failed = failed + 1; lastErr = err end
+    end
+    patrol.toB = not patrol.toB
+    patrol.nextAt = os.clock() + 14
+    local msg = string.format('Walk order sent to %d spawned NPCs (%d failed).', sent, failed)
+    if lastErr then msg = msg .. ' Error: ' .. tostring(lastErr) end
+    print('[OARProbe] ' .. msg)
+    say(msg)
+end
+
+local function patrolStart()
+    local ok, err = pcall(function()
+        local pl = Game.GetPlayer()
+        local pos = pl:GetWorldPosition()
+        local fwd = pl:GetWorldForward()
+        patrol.a = Vector4.new(pos.x + fwd.x * 2.0, pos.y + fwd.y * 2.0, pos.z, 1.0)
+        patrol.b = Vector4.new(pos.x + fwd.x * 16.0, pos.y + fwd.y * 16.0, pos.z, 1.0)
+        patrol.sx, patrol.sy = fwd.y, -fwd.x
+        patrol.toB = true
+        patrol.on = true
+    end)
+    if ok then patrolStep() else say('Walk start failed: ' .. tostring(err)) end
+end
+
 local function checkPending()
     for i = #pending, 1, -1 do
         local p = pending[i]
@@ -250,6 +303,9 @@ registerForEvent('onUpdate', function()
         end
     end
     if #pending > 0 then checkPending() end
+    if patrol.on and os.clock() >= patrol.nextAt then
+        if #spawned == 0 then patrol.on = false else patrolStep() end
+    end
     -- V's state as the rule engine sees it: shown on screen and logged on change,
     -- so it can be read while playing with the overlay closed.
     local okState, state = pcall(function()
@@ -307,6 +363,9 @@ registerForEvent('onDraw', function()
         if ImGui.Button('Hurt spawned (40%)') then setSpawnedHealth(40) end
         ImGui.SameLine()
         if ImGui.Button('Heal spawned') then setSpawnedHealth(100) end
+        if ImGui.Button('Spawned: walk back and forth') then patrolStart() end
+        ImGui.SameLine()
+        if ImGui.Button('Spawned: stop walking') then patrol.on = false; say('Walking stopped after the current leg.') end
         ImGui.Text('Force a mood on the remembered NPC, whatever the rules say:')
         npcButtons('KO_Moods_Drunk', 'Drunk')
         npcButtons('KO_Moods_Hurt', 'Hurt')
