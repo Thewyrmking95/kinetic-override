@@ -28,3 +28,6 @@ KineticOverrideProbe.Ring.when: [ "distance > 4", "distance < 10" ]
 KineticOverrideProbe.VNight.switch: n"KO_VProbe"
 KineticOverrideProbe.VNight.target: n"player"
 KineticOverrideProbe.VNight.when: [ "time 20-6" ]
+
+# Debug switch for crash hunting: rules are checked but no switch is flipped.
+KineticOverride.dryRun: true

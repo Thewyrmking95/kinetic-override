@@ -222,6 +222,10 @@ public class KineticOverrideSystem extends ScriptableSystem {
   private let loaded: Bool;
   private let skipped: Int32;
   private let ticking: Bool;
+  // Debug: with the flat KineticOverride.dryRun set to true, rules are checked but
+  // no switch is ever flipped. calls counts the flips made (or skipped).
+  private let dryRun: Bool;
+  private let calls: Int32;
 
   public static func Get(game: GameInstance) -> ref<KineticOverrideSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"KineticOverride.KineticOverrideSystem") as KineticOverrideSystem;
@@ -237,6 +241,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
       return;
     }
     this.loaded = true;
+    this.dryRun = TweakDBInterface.GetBool(t"KineticOverride.dryRun", false);
     let names = TweakDBInterface.GetStringArray(t"KineticOverride.rules");
     for name in names {
       let switchName = TweakDBInterface.GetCName(TDBID.Create(name + ".switch"), n"None");
@@ -275,7 +280,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
   // For the CET probe window and the log.
   public func Describe() -> String {
     return IntToString(ArraySize(this.rules)) + " rules, " + IntToString(ArraySize(this.switches)) + " switches, "
-      + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " NPCs tracked";
+      + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " tracked, " + IntToString(this.calls) + " switch flips" + (this.dryRun ? " (dry run: none applied)" : "");
   }
 
   private func Register(npc: ref<ScriptedPuppet>, isPlayer: Bool) -> Void {
@@ -367,7 +372,10 @@ public class KineticOverrideSystem extends ScriptableSystem {
         while s < switchCount {
           if NotEquals(this.scratch[s], entry.state[s]) {
             entry.state[s] = this.scratch[s];
-            AnimationControllerComponent.SetAnimWrapperWeight(npc, this.switches[s], this.scratch[s] ? 1.0 : 0.0);
+            this.calls += 1;
+            if !this.dryRun {
+              AnimationControllerComponent.SetAnimWrapperWeight(npc, this.switches[s], this.scratch[s] ? 1.0 : 0.0);
+            }
           }
           s += 1;
         }
