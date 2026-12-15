@@ -471,7 +471,15 @@ public class KineticOverrideSystem extends ScriptableSystem {
     let parsed: array<ref<KOCondition>>;
     let parts = StrSplit(text, ";");
     for part in parts {
-      if StrLen(StrReplaceAll(part, " ", "")) > 0 {
+      // skip pieces that are empty or only spaces (a trailing ";" for example)
+      let blank = true;
+      let words = StrSplit(part, " ");
+      for word in words {
+        if StrLen(word) > 0 {
+          blank = false;
+        }
+      }
+      if !blank {
         let condition = KOCondition.Parse(part);
         if !IsDefined(condition) {
           return "cannot read condition '" + part + "'";
