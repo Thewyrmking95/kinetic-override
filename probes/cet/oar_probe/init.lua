@@ -318,16 +318,70 @@ local function patrolStart()
     if ok then patrolStep() else say('Walk start failed: ' .. tostring(err)) end
 end
 
+-- Fighters are spawned through Codeware's DynamicEntitySystem from their record alone,
+-- the way the game spawns them: seen in game, the simple spawner above gives a fighter
+-- who draws his gun and enters combat but never attacks.
+gang.teams = { {}, {} }
+
+function gang.spawn(label, entry, ahead, side, team)
+    local record = gang.find(entry[3], entry[4])
+    print('[OARProbe] GANG record for ' .. label .. ': ' .. record)
+    local ok, err = pcall(function()
+        local pl = Game.GetPlayer()
+        local pos = pl:GetWorldPosition()
+        local fwd = pl:GetWorldForward()
+        local spec = DynamicEntitySpec.new()
+        spec.recordID = TweakDBID.new(record)
+        spec.appearanceName = CName.new('random')
+        spec.position = Vector4.new(pos.x + fwd.x * ahead + fwd.y * side, pos.y + fwd.y * ahead - fwd.x * side, pos.z, 1.0)
+        spec.orientation = pl:GetWorldOrientation()
+        spec.persistState = false
+        spec.persistSpawn = false
+        local id = Game.GetDynamicEntitySystem():CreateEntity(spec)
+        table.insert(spawned, id)
+        table.insert(pending, { id = id, label = label, tries = 0, team = team })
+    end)
+    if ok then
+        say('Spawn requested: ' .. label)
+    else
+        print('[OARProbe] GANG full spawn failed, using the simple one: ' .. tostring(err))
+        spawnNpc(label, entry[2], record, side)
+    end
+end
+
+-- A fighter in a team is friendly to V and hostile to everyone in the other team.
+function gang.join(ent, team)
+    local me = ent:GetAttitudeAgent()
+    me:SetAttitudeTowards(Game.GetPlayer():GetAttitudeAgent(), EAIAttitude.AIA_Friendly)
+    local foes = 0
+    for _, id in ipairs(gang.teams[3 - team]) do
+        local foe = Game.FindEntityByID(id)
+        if foe then
+            local theirs = foe:GetAttitudeAgent()
+            me:SetAttitudeTowards(theirs, EAIAttitude.AIA_Hostile)
+            theirs:SetAttitudeTowards(me, EAIAttitude.AIA_Hostile)
+            foes = foes + 1
+        end
+    end
+    table.insert(gang.teams[team], ent:GetEntityID())
+    return foes
+end
+
+function gang.fight()
+    gang.teams = { {}, {} }
+    gang.spawn('Tyger Claws man', gang.list[1], 8.0, -5.0, 1)
+    gang.spawn('Tyger Claws man', gang.list[1], 8.0, -6.5, 1)
+    gang.spawn('Maelstrom man', gang.list[2], 8.0, 5.0, 2)
+    gang.spawn('Maelstrom man', gang.list[2], 8.0, 6.5, 2)
+end
+
 function gang.draw()
     ImGui.Text('Gang fighters (for combat rules):')
     for i, g in ipairs(gang.list) do
         if i > 1 then ImGui.SameLine() end
-        if ImGui.Button('Spawn ' .. g[1]) then
-            local record = gang.find(g[3], g[4])
-            print('[OARProbe] GANG record for ' .. g[1] .. ': ' .. record)
-            spawnNpc(g[1], g[2], record)
-        end
+        if ImGui.Button('Spawn ' .. g[1]) then gang.spawn(g[1], g, 3.0, 0.0, nil) end
     end
+    if ImGui.Button('Gang fight: 2 Tyger Claws against 2 Maelstrom (friendly to V)') then gang.fight() end
     local calmNow = ImGui.Checkbox('Calm mode: spawned NPCs are friendly to V', gang.calmOn)
     if calmNow ~= nil then gang.calmOn = calmNow end
     if ImGui.Button('Calm every spawned NPC now') then
@@ -349,7 +403,10 @@ local function checkPending()
             local cls, rec, app = describe(ent)
             print(string.format('[OARProbe] SPAWNED %s | %s | record %s | appearance %s', p.label, cls, tostring(rec), tostring(app)))
             print('[OARProbe] SPAWNSETS ' .. p.label .. ' ' .. dumpSets(ent))
-            if gang.calmOn then
+            if p.team then
+                local okJoin, foes = pcall(gang.join, ent, p.team)
+                print('[OARProbe] TEAM ' .. p.team .. ' ' .. p.label .. ': ' .. (okJoin and ('friendly to V, hostile to ' .. foes .. ' rivals') or ('failed: ' .. tostring(foes))))
+            elseif gang.calmOn then
                 local okCalm, errCalm = pcall(gang.calm, ent)
                 print('[OARProbe] CALM ' .. p.label .. ': ' .. (okCalm and 'friendly to V' or ('failed: ' .. tostring(errCalm))))
             end
