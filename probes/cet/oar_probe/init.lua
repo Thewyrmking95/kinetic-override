@@ -237,7 +237,13 @@ local function sendWalk(ent, pos, n)
 end
 
 local function patrolStep()
-    local target = patrol.toB and patrol.b or patrol.a
+    -- One end is where V stood when the button was pressed, the other is wherever V
+    -- stands now. Both are spots V has stood on, so they are on walkable ground.
+    local target = patrol.a
+    if patrol.toB then
+        local pos = Game.GetPlayer():GetWorldPosition()
+        target = Vector4.new(pos.x, pos.y, pos.z, 1.0)
+    end
     local sent, failed, lastErr = 0, 0, nil
     for n, id in ipairs(spawned) do
         local ok, err = pcall(function()
@@ -259,10 +265,9 @@ local function patrolStart()
         local pl = Game.GetPlayer()
         local pos = pl:GetWorldPosition()
         local fwd = pl:GetWorldForward()
-        patrol.a = Vector4.new(pos.x + fwd.x * 2.0, pos.y + fwd.y * 2.0, pos.z, 1.0)
-        patrol.b = Vector4.new(pos.x + fwd.x * 16.0, pos.y + fwd.y * 16.0, pos.z, 1.0)
+        patrol.a = Vector4.new(pos.x, pos.y, pos.z, 1.0)
         patrol.sx, patrol.sy = fwd.y, -fwd.x
-        patrol.toB = true
+        patrol.toB = false
         patrol.on = true
     end)
     if ok then patrolStep() else say('Walk start failed: ' .. tostring(err)) end
@@ -306,6 +311,94 @@ local function clipLengths(ent, names)
         table.insert(parts, n .. ' ' .. (ok and string.format('%.2f', d) or 'err'))
     end
     return ' ' .. table.concat(parts, ', ')
+end
+
+-- Animation log. Shown only while the setting KineticOverride.animLog is true.
+-- clipindex.lua (made by src\make_clip_index.py from local game files) maps a set to
+-- its clip lengths, so a clip's length on a character names the set supplying it.
+local animLogOn = false
+local clipIndex = nil
+do
+    local ok, idx = pcall(require, 'clipindex')
+    if ok and type(idx) == 'table' then clipIndex = idx end
+end
+local animLines = {}      -- current table for the remembered NPC
+local animSource = {}     -- clip -> source text, to spot changes
+local animFor = nil       -- label the table belongs to
+local animHistory = {}    -- newest first
+local animMove = ''
+local lastPos, lastPosAt = nil, 0
+
+local function readAnimLogSwitch()
+    local ok, v = pcall(function() return TweakDB:GetFlat('KineticOverride.animLog') end)
+    animLogOn = ok and v == true
+end
+
+-- All sets in the index whose clip of this name has this length, per rig.
+local function candidates(clip, len)
+    local found = {}
+    if not clipIndex then return found end
+    for set, e in pairs(clipIndex) do
+        local d = e.clips[clip]
+        if d and math.abs(d - len) < 0.015 then table.insert(found, { set = set, rig = e.rig }) end
+    end
+    return found
+end
+
+local function updateAnimLog(ent, label)
+    local ctrl = ent:GetAnimationControllerComponent()
+    if not ctrl then animLines = { 'no animation controller' } return end
+    if label ~= animFor then animFor = label; animSource = {}; lastPos = nil; animMove = '' end
+    -- how fast is it moving: tells which clip is most likely on screen
+    local pos, now = ent:GetWorldPosition(), os.clock()
+    local playing = nil
+    if lastPos and now > lastPosAt then
+        local dx, dy = pos.x - lastPos.x, pos.y - lastPos.y
+        local speed = math.sqrt(dx * dx + dy * dy) / (now - lastPosAt)
+        local what = 'standing'
+        playing = 'idle_stand'
+        if speed > 2.4 then what = 'running'; playing = 'sprint_0'
+        elseif speed > 0.15 then what = 'walking'; playing = 'walk_0' end
+        animMove = string.format('%s, %.1f m/s (most likely clip: %s)', what, speed, playing)
+    end
+    lastPos, lastPosAt = pos, now
+    -- lengths, and the sets that fit each one
+    local per, rigVotes = {}, {}
+    for _, n in ipairs(clipNames) do
+        local ok, d = pcall(function() return ctrl:GetAnimationDuration(CName.new(n)) end)
+        if ok and d and d > 0 then
+            local c = candidates(n, d)
+            per[n] = { len = d, cand = c }
+            local seen = {}
+            for _, x in ipairs(c) do
+                if not seen[x.rig] then seen[x.rig] = true; rigVotes[x.rig] = (rigVotes[x.rig] or 0) + 1 end
+            end
+        end
+    end
+    -- the character's rig is the one most clips agree on; drop look-alikes from other rigs
+    local rig, best = nil, 0
+    for r, v in pairs(rigVotes) do if v > best then rig, best = r, v end end
+    local lines = {}
+    for _, n in ipairs(clipNames) do
+        local p = per[n]
+        local source = 'not on this character'
+        if p then
+            local names = {}
+            for _, x in ipairs(p.cand) do if x.rig == rig then table.insert(names, x.set) end end
+            table.sort(names)
+            source = #names > 0 and table.concat(names, ' or ') or 'a set that is not in the index'
+            source = string.format('%s (%.2f s)', source, p.len)
+        end
+        if animSource[n] and animSource[n] ~= source then
+            local msg = string.format('%s %s: %s  ->  %s', label, n, animSource[n], source)
+            print('[OARProbe] ANIMLOG ' .. msg)
+            table.insert(animHistory, 1, os.date('%H:%M:%S ') .. msg)
+            if #animHistory > 8 then table.remove(animHistory) end
+        end
+        animSource[n] = source
+        table.insert(lines, string.format('%s%-17s %s', n == playing and '> ' or '  ', n, source))
+    end
+    animLines = lines
 end
 
 registerForEvent('onOverlayOpen', function() open = true end)
@@ -360,7 +453,12 @@ registerForEvent('onUpdate', function()
             nClips = ok and text or ' gone'
             local key = lastLabel .. ':' .. nClips
             if key ~= nClipsKey then nClipsKey = key; print('[OARProbe] NCLIPS ' .. key) end
+            if animLogOn then
+                local okLog, errLog = pcall(updateAnimLog, lastTarget, lastLabel)
+                if not okLog then animLines = { 'gone (' .. tostring(errLog):sub(1, 60) .. ')' } end
+            end
         end
+        if tick % 300 == 0 then readAnimLogSwitch() end
         local okV, textV = pcall(function() return clipLengths(Game.GetPlayer(), vClipNames) end)
         if okV then
             vClips = textV
@@ -381,7 +479,25 @@ registerForEvent('onDraw', function()
             ImGui.Text('Kinetic Override sees V:' .. vState)
             ImGui.Text('NPC (' .. lastLabel .. '):' .. nState)
             if vClips ~= '' then ImGui.Text('V clip lengths:' .. vClips) end
-            if nClips ~= '' then ImGui.Text('NPC clip lengths:' .. nClips) end
+        end
+        ImGui.End()
+    end
+    -- Animation log: its own always-visible window, only while the setting is on.
+    if animLogOn then
+        ImGui.SetNextWindowPos(30, 420, ImGuiCond.FirstUseEver)
+        local flags = ImGuiWindowFlags.NoTitleBar + ImGuiWindowFlags.AlwaysAutoResize
+            + ImGuiWindowFlags.NoFocusOnAppearing + ImGuiWindowFlags.NoNav
+        if ImGui.Begin('Kinetic Override: animation log', true, flags) then
+            ImGui.Text('Animation log: ' .. lastLabel)
+            if not clipIndex then ImGui.Text('(no clip index found: sets cannot be named, only lengths)') end
+            if animMove ~= '' then ImGui.Text(animMove) end
+            ImGui.Text('Clip and the set supplying it right now:')
+            for _, line in ipairs(animLines) do ImGui.Text(line) end
+            if #animHistory > 0 then
+                ImGui.Separator()
+                ImGui.Text('Replacements seen (newest first):')
+                for _, line in ipairs(animHistory) do ImGui.Text(line) end
+            end
         end
         ImGui.End()
     end
@@ -398,6 +514,7 @@ registerForEvent('onDraw', function()
         if ImGui.Button('Hurt spawned (40%)') then setSpawnedHealth(40) end
         ImGui.SameLine()
         if ImGui.Button('Heal spawned') then setSpawnedHealth(100) end
+        ImGui.Text('Press where you stand, then walk off: they pace between that spot and you.')
         if ImGui.Button('Spawned: walk back and forth') then patrolStart() end
         ImGui.SameLine()
         if ImGui.Button('Spawned: stop walking') then patrol.on = false; say('Walking stopped after the current leg.') end
@@ -440,4 +557,7 @@ registerForEvent('onDraw', function()
     ImGui.End()
 end)
 
-registerForEvent('onInit', function() say('loaded v4') end)
+registerForEvent('onInit', function()
+    readAnimLogSwitch()
+    say('loaded v5, animation log ' .. (animLogOn and 'on' or 'off') .. ', clip index ' .. (clipIndex and 'found' or 'missing'))
+end)

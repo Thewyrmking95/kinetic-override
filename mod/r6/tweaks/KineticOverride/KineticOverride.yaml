@@ -12,3 +12,9 @@ KineticOverride.dryRun: false
 # true: keep live readouts of what the engine sees, for debug tools such as the
 # Cyber Engine Tweaks probe window. Players do not need this.
 KineticOverride.debug: false
+
+
+# true: the Kinetic Override tools window shows the animation log (which set supplies
+# each clip on the character you last looked at, and what was replaced).
+# Needs the optional tools mod for Cyber Engine Tweaks. Players do not need this.
+KineticOverride.animLog: false
