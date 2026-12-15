@@ -23,8 +23,25 @@ animations:
     priority: 60
     vars: [KO_Night]
 
-  # No sets on the player entities for now: a gated byte copy of the game's own
-  # player_locomotion set on player_wa_fpp/tpp (base + ep1) crashed 3 of 3 loads.
+  # V (female body), manual CET buttons only, no rule yet.
+  # KO_VCopy: byte copy of the game's own player_locomotion set (control, no visible change).
+  - entity:
+      - base\characters\entities\player\player_wa_fpp.ent
+      - base\characters\entities\player\player_wa_tpp.ent
+      - ep1\characters\entities\player\player_wa_fpp_ep1.ent
+      - ep1\characters\entities\player\player_wa_tpp_ep1.ent
+    set: kinetic_override\probe\v_wa_copy.anims
+    priority: 61
+    vars: [KO_VCopy]
+  # KO_VProbe: edited copy, arm out + bent chest.
+  - entity:
+      - base\characters\entities\player\player_wa_fpp.ent
+      - base\characters\entities\player\player_wa_tpp.ent
+      - ep1\characters\entities\player\player_wa_fpp_ep1.ent
+      - ep1\characters\entities\player\player_wa_tpp_ep1.ent
+    set: kinetic_override\probe\v_wa_arm_bend.anims
+    priority: 60
+    vars: [KO_VProbe]
 
   # KO_Ring: arm out. Rule: V between 4 m and 10 m away (two conditions at once).
   - entity:
