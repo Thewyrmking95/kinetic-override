@@ -21,6 +21,10 @@ CombatWounds.Leg.when: [ "health < 45", "chance 50", "not crowd" ]
 CombatWounds.Leg.rank: 2
 
 # The rest hold a wounded arm. Rank 1, so a fighter never gets both at once.
+# Only outside combat: seen in game (December 2026), a rifleman in a fight with this
+# switch on sticks his arm out. The switch only swaps the walking set (made for a
+# handgun in the other hand); the game's real wounded state also changes the weapon
+# hand and the shooting set, which a rule cannot do yet.
 CombatWounds.Arm.switch: n"woundedLocomotion_r_arm"
-CombatWounds.Arm.when: [ "health < 45", "not crowd" ]
+CombatWounds.Arm.when: [ "health < 45", "not crowd", "not combat" ]
 CombatWounds.Arm.rank: 1
