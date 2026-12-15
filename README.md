@@ -71,8 +71,8 @@ MyPack.VWalk.when: [ "time 20-6" ]
 | `distance < N`, `distance > N` | Metres between the character and V | Yes |
 | `time H-H` | Game hours, may wrap past midnight (`20-6`) | Yes |
 | `combat`, `alerted` | The character's own state. In a rule for V, `combat` means V is in combat. | Detection only |
-| `health < N`, `health > N` | The character's health in percent | Detection only |
-| `rain` | It is raining | Detection only |
+| `health < N`, `health > N` | The character's health in percent | Yes |
+| `rain` | It is raining | Yes |
 | `crowd` | The character is a civilian: true for street crowds and for citizens spawned by path, false for gang members and police | Detection only |
 | `player_combat` | V is in combat | Detection only |
 | `chance N` | A fixed N percent of characters. Each character rolls once per rule when it appears. | Yes |
@@ -95,6 +95,22 @@ the repository; `src\build_xl_probe.ps1` rebuilds them.
 
 Interactions keep working: an NPC using a vending machine played the machine's own
 animation over a pack's walk and idle set (seen in game once, not tested further).
+
+### Example pack with no animation files: Night City Moods
+
+`examples\night-city-moods` is a complete pack that ships no animation files at all. The game
+already has walk styles made for a few scripted characters (drunk, in pain, cold, sad, old
+and more, under `base\animations\npc\generic_characters\*\locomotion\crowd`). Each has the
+same ten standing and walking clips as the normal walk set, on the same skeleton. The pack
+gives them to ordinary citizens and lets rules pick who uses them:
+
+| Rule | Conditions | Men | Women |
+|---|---|---|---|
+| Hurt | `health < 50` | pained walk | slow hunched walk |
+| Drunk | `time 21-5`, `chance 30`, `not combat` | stagger | (the game has no such set) |
+| Rain | `rain`, `chance 50`, `not combat` | hugging themselves | head down |
+
+Tested in game in December 2026. `src\build_moods.ps1` installs it into the test mod.
 
 ### Target groups
 
@@ -204,6 +220,7 @@ Things that cost time, so nobody repeats them:
 | `mod\r6\scripts\KineticOverride\` | The condition engine (redscript). |
 | `mod\r6\tweaks\KineticOverride\` | The engine's settings file. |
 | `examples\sample-pack\` | Sample pack: `.xl.src` (sets, switches, target groups) and `.yaml` (rules). |
+| `examples\night-city-moods\` | Example pack with no animation files: citizens use the game's own drunk, pained and rain walks under rules. |
 | `packtool\` | `Expand-Pack.ps1` and the group lists, for pack authors. |
 | `src\build_release.ps1` | Builds the release zips into `dist\`. |
 | `src\*.py` | Helpers that inspect and patch `.ent` JSON and edit `.anims.glb` clips for visible test poses. |
