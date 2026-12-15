@@ -191,13 +191,24 @@ public class KOTracked {
   public let rolls: array<Int32>;
 }
 
+// Attach callbacks and delay callbacks can run on worker threads, several at once.
+// All state changes therefore go through the system's request queue, which the
+// game processes one at a time.
+public class KORegisterRequest extends ScriptableSystemRequest {
+  public let npc: wref<ScriptedPuppet>;
+  public let isPlayer: Bool;
+}
+
+public class KOTickRequest extends ScriptableSystemRequest {}
+
 public class KOTick extends DelayCallback {
   public let system: wref<KineticOverrideSystem>;
 
   public func Call() -> Void {
     let system = this.system;
     if IsDefined(system) {
-      system.Tick();
+      // Never touch the system's state from here: hand over to its request queue.
+      system.QueueRequest(new KOTickRequest());
     }
   }
 }
@@ -267,7 +278,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
       + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " NPCs tracked";
   }
 
-  public func Register(npc: ref<ScriptedPuppet>, isPlayer: Bool) -> Void {
+  private func Register(npc: ref<ScriptedPuppet>, isPlayer: Bool) -> Void {
     this.LoadRules();
     if !IsDefined(npc) || ArraySize(this.rules) == 0 {
       return;
@@ -296,18 +307,12 @@ public class KineticOverrideSystem extends ScriptableSystem {
     this.Schedule();
   }
 
-  // Called when a character leaves the world: never touch it again.
-  public func Unregister(npc: ref<ScriptedPuppet>) -> Void {
-    let i = ArraySize(this.tracked) - 1;
-    while i >= 0 {
-      if this.tracked[i].npc == npc {
-        ArrayErase(this.tracked, i);
-      }
-      i -= 1;
-    }
-    if this.trackedPlayer == npc {
-      this.trackedPlayer = null;
-    }
+  private final func OnKORegisterRequest(request: ref<KORegisterRequest>) -> Void {
+    this.Register(request.npc, request.isPlayer);
+  }
+
+  private final func OnKOTickRequest(request: ref<KOTickRequest>) -> Void {
+    this.Tick();
   }
 
   private func Schedule() -> Void {
@@ -320,7 +325,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
     GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(tick, 0.5, false);
   }
 
-  public func Tick() -> Void {
+  private func Tick() -> Void {
     this.ticking = false;
     let env = new KOEnv();
     env.game = this.GetGameInstance();
@@ -382,17 +387,11 @@ protected cb func OnGameAttached() -> Bool {
   if isPlayer || IsDefined(this as NPCPuppet) {
     let system = KineticOverrideSystem.Get(this.GetGame());
     if IsDefined(system) {
-      system.Register(this, isPlayer);
+      let request = new KORegisterRequest();
+      request.npc = this;
+      request.isPlayer = isPlayer;
+      system.QueueRequest(request);
     }
   }
   return result;
-}
-
-@wrapMethod(ScriptedPuppet)
-protected cb func OnDetach() -> Bool {
-  let system = KineticOverrideSystem.Get(this.GetGame());
-  if IsDefined(system) {
-    system.Unregister(this);
-  }
-  return wrappedMethod();
 }
