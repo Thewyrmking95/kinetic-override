@@ -1,0 +1,11 @@
+# Tyger Stalk: TEST / EXAMPLE pack for Kinetic Override, part 2 of 2 (TweakXL, goes in r6\tweaks).
+#
+# One rule: the stalking sets from TygerStalk.xl are used while the fighter is in
+# combat with an assault rifle drawn.
+KineticOverride.rules:
+  $type: array:String
+  $value:
+    - !append-once TygerStalk.Stalk
+
+TygerStalk.Stalk.switch: n"KO_TygerStalk"
+TygerStalk.Stalk.when: [ "combat", "weapon rifle" ]

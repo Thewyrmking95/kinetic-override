@@ -1,0 +1,26 @@
+# Tyger Stalk: TEST / EXAMPLE pack for Kinetic Override, part 1 of 2 (ArchiveXL).
+#
+# The first pack with NEW animation: Tyger Claws riflemen in a fight lean low over
+# their rifle and weave from side to side. The two sets are built on your own PC
+# from the game's gang rifle sets by src\build_stalk.ps1 with stalk.recipe.json;
+# they are edited copies of game files, so they are not in this repository.
+#
+# Priorities: the walking set at 115 beats the normal combat walk (117 to 119) but
+# not the wounded sets (110). The weapon handling set at 124 beats the normal one
+# (126 to 128) but not the wounded ones (105).
+# WHEN the switch is on is in TygerStalk.yaml.
+#
+# Untested as a pack (December 2026).
+animations:
+  - entity:
+      - base\characters\entities\gang\gang__tyger_ma.ent
+      - ep1\characters\entities\gang\gang__ep1_tyger_ma.ent
+    set: kinetic_override\tyger_stalk\ma_tyger_stalk_locomotion.anims
+    priority: 115
+    vars: [KO_TygerStalk]
+  - entity:
+      - base\characters\entities\gang\gang__tyger_ma.ent
+      - ep1\characters\entities\gang\gang__ep1_tyger_ma.ent
+    set: kinetic_override\tyger_stalk\ma_tyger_stalk_action.anims
+    priority: 124
+    vars: [KO_TygerStalk]
