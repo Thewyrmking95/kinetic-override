@@ -11,6 +11,8 @@ local lastKey = nil
 local tick = 0
 local vLogged = false
 local vState = ''
+local nState = ' nobody yet'
+local nKey = nil
 
 local function say(msg)
     print('[OARProbe] ' .. msg)
@@ -96,13 +98,18 @@ local pending = {}
 local spawnList = {
     { 'Junkie woman (rule: V within 4 m)',     'ep1\\characters\\entities\\citizen\\citizen__ep1_junkie_wa.ent',   'Character.JunkieFemale' },
     { 'Homeless woman (rule: V within 4 m)',   'ep1\\characters\\entities\\citizen\\citizen__ep1_homeless_wa.ent', 'Character.HomelessFemale' },
-    { 'Creole woman (rule: night only)',       'ep1\\characters\\entities\\citizen\\citizen__ep1_creole_wa.ent',   'Character.CreoleWoman' },
+    { 'Creole woman (rule: half of them)',       'ep1\\characters\\entities\\citizen\\citizen__ep1_creole_wa.ent',   'Character.CreoleWoman' },
     { 'Lowlife woman (rule: V 4 to 10 m away)', 'ep1\\characters\\entities\\citizen\\citizen__ep1_lowlife_wa.ent',  'Character.LowlifeWoman' },
 }
 
 local function setHour(h)
     local ok, err = pcall(function() Game.GetTimeSystem():SetGameTimeByHMS(h, 0, 0) end)
     say(ok and string.format('Game time set to %02d:00', h) or ('Set time failed: ' .. tostring(err)))
+end
+
+local function setWeather(name)
+    local ok, err = pcall(function() Game.GetWeatherSystem():SetWeather(CName.new(name), 0.0, 9) end)
+    say(ok and ('Weather set to ' .. name) or ('Set weather failed: ' .. tostring(err)))
 end
 
 local function ruleStatus()
@@ -206,6 +213,24 @@ registerForEvent('onUpdate', function()
         vState = tostring(state)
         print('[OARProbe] VSTATE' .. vState)
     end
+    -- Same for the remembered NPC (last one under the crosshair or last spawned).
+    if lastTarget then
+        local okNpc, text = pcall(function()
+            local sys = Game.GetScriptableSystemsContainer():Get(CName.new('KineticOverride.KineticOverrideSystem'))
+            return sys:DescribeNpc(lastTarget)
+        end)
+        if okNpc and text then
+            nState = tostring(text)
+            -- Distance changes all the time: leave it out of the logged line.
+            local key = lastLabel .. ':' .. nState:gsub(' dist %-?%d+', '')
+            if key ~= nKey then
+                nKey = key
+                print('[OARProbe] NSTATE ' .. key)
+            end
+        else
+            nState = ' gone'
+        end
+    end
     local o = lookedAt()
     if o then pcall(remember, o) end
 end)
@@ -218,6 +243,7 @@ registerForEvent('onDraw', function()
             + ImGuiWindowFlags.NoFocusOnAppearing + ImGuiWindowFlags.NoNav
         if ImGui.Begin('Kinetic Override: V', true, flags) then
             ImGui.Text('Kinetic Override sees V:' .. vState)
+            ImGui.Text('NPC (' .. lastLabel .. '):' .. nState)
         end
         ImGui.End()
     end
@@ -236,6 +262,9 @@ registerForEvent('onDraw', function()
         if ImGui.Button('Set time to noon') then setHour(12) end
         ImGui.SameLine()
         if ImGui.Button('Set time to 11 PM') then setHour(23) end
+        if ImGui.Button('Weather: rain') then setWeather('24h_weather_rain') end
+        ImGui.SameLine()
+        if ImGui.Button('Weather: sunny') then setWeather('24h_weather_sunny') end
         if ImGui.Button('Show rule status') then ruleStatus() end
         if ImGui.Button('Give test weapons (one of each type)') then giveWeapons() end
         ImGui.Separator()

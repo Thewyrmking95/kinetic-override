@@ -19,7 +19,7 @@ KineticOverrideProbe.Near.switch: n"KO_Probe"
 KineticOverrideProbe.Near.when: [ "distance < 4" ]
 
 KineticOverrideProbe.Night.switch: n"KO_Night"
-KineticOverrideProbe.Night.when: [ "time 20-6" ]
+KineticOverrideProbe.Night.when: [ "chance 50" ]
 
 KineticOverrideProbe.Ring.switch: n"KO_Ring"
 KineticOverrideProbe.Ring.when: [ "distance > 4", "distance < 10" ]

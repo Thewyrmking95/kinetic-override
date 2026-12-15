@@ -404,6 +404,27 @@ public class KineticOverrideSystem extends ScriptableSystem {
     return this.playerState;
   }
 
+  // What the conditions would read for one NPC right now, for debug readouts.
+  // Changes no state, so it is safe to call from outside the request queue.
+  public func DescribeNpc(npc: ref<ScriptedPuppet>) -> String {
+    if !IsDefined(npc) || !npc.IsAttached() {
+      return " nobody";
+    }
+    let game = this.GetGameInstance();
+    let state = npc.GetHighLevelStateFromBlackboard();
+    let text = " state " + EnumValueToString("gamedataNPCHighLevelState", Cast<Int64>(EnumInt(state)));
+    if Equals(state, gamedataNPCHighLevelState.Combat) { text += " [combat]"; }
+    if Equals(state, gamedataNPCHighLevelState.Alerted) { text += " [alerted]"; }
+    if npc.IsCrowd() { text += " [crowd]"; }
+    let health = GameInstance.GetStatPoolsSystem(game).GetStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, true);
+    text += " health " + IntToString(RoundF(health));
+    let player = GetPlayer(game);
+    if IsDefined(player) {
+      text += " dist " + IntToString(RoundF(Vector4.Distance(npc.GetWorldPosition(), player.GetWorldPosition())));
+    }
+    return text;
+  }
+
   private func Register(npc: ref<ScriptedPuppet>, isPlayer: Bool) -> Void {
     this.LoadRules();
     if !IsDefined(npc) || ArraySize(this.rules) == 0 {
@@ -460,12 +481,14 @@ public class KineticOverrideSystem extends ScriptableSystem {
       env.playerPos = player.GetWorldPosition();
       env.playerCombat = player.IsInCombat();
       env.ReadPlayer(player);
-      this.playerState = env.DescribePlayer();
       // V can attach before this system exists, so pick V up here as well.
       this.Register(player, true);
     }
     env.hour = GameTime.Hours(GameInstance.GetTimeSystem(env.game).GetGameTime());
     env.rain = GameInstance.GetWeatherSystem(env.game).GetRainIntensity() > 0.0;
+    if env.hasPlayer {
+      this.playerState = env.DescribePlayer() + " | hour " + IntToString(env.hour) + (env.rain ? " rain" : "");
+    }
     let loading = this.IsLoading(env.game);
     if loading {
       this.loadingTicks += 1;
