@@ -224,6 +224,24 @@ Tested on 2.51 with a female V: a set gated by a switch, turned on by a `time` r
 - The game has no third-person camera, so check results in V's shadow, a mirror or
   photo mode.
 
+### Timing of melee attack clips
+
+Read from the 2.51 scripts, animation graph and TweakDB, and checked against the game's
+own katana clips. A fight has not confirmed it yet.
+
+- **V.** The game does not play an attack clip at its own speed. It plays the part under
+  each `Phase` event in the time the attack's record gives: `startup`, `active` and
+  `recover` in `startupDuration`, `activeDuration` and `recoverDuration`. Damage comes at
+  `attackEffectDelay`. For a katana at attack speed 1 that is 0.1 + 0.167 + 0.6 s with
+  damage at 0.14 s for light attacks (0.15 s for the second one), 0.2 + 0.367 + 0.4 s with
+  damage at 0.21 s for finishers, and the same phases with damage at 0.25 s for heavy
+  attacks. Place the phases so that the blade is fastest at that moment. The `_hit` clip
+  takes over when a blow lands and plays at its own speed.
+- **NPCs.** Most melee attacks last as long as the clip's own `startup` and `loop` phases.
+  Damage comes 0.16 s into `loop` (0.05 s for some attackers), and whatever follows the
+  loop is cut off. Make the loop at least 6 frames long and start it about 5 frames before
+  the blow. A loop that ends sooner than 0.16 s ends before the damage.
+
 ### Switches are held back while the game loads
 
 Flipping a switch in the first seconds after a save loads crashes the game at random

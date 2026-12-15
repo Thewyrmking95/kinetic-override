@@ -648,15 +648,21 @@ def main():
             evs = ex["animEvents"]
             ph = {e.get("eventName"): e for e in evs if isinstance(e, dict) and e.get("type") == "Phase"}
             if hits and "startup" in ph and "loop" in ph:
+                # How a fight uses the phases (2.51 scripts and TweakDB): an NPC attack lasts as long as
+                # the clip's startup and loop phases (useDurationFromAnimSlot), and its one damage comes
+                # attackTime = 0.16 s into the loop (0.05 s for some attackers). In the game's own clips the
+                # blade is fastest right there. A loop shorter than attackTime ends without any damage, and
+                # what comes after the loop is cut off. So: loop from 0.16 s before the blow to the clip's end.
                 lo = ph["loop"]
-                width = max(lo.get("durationInFrames") or 6, hits[-1] - hits[0] + 2)
-                ph["startup"]["startFrame"] = 0; ph["startup"]["durationInFrames"] = hits[0]
-                lo["startFrame"] = hits[0]; lo["durationInFrames"] = max(1, min(width, total - hits[0]))
+                blow = fr(next(t for t, x in sn if x == "HitFrame") + 0.045)    # the blade is fastest just after Skyrim's marker
+                st = max(2, blow - 5)
+                en = total if "recover" not in ph else min(total, max(st + 6, hits[-1] + 4))
+                ph["startup"]["startFrame"] = 0; ph["startup"]["durationInFrames"] = st
+                lo["startFrame"] = st; lo["durationInFrames"] = en - st
                 if "recover" in ph:
-                    st = lo["startFrame"] + lo["durationInFrames"]
-                    ph["recover"]["startFrame"] = st; ph["recover"]["durationInFrames"] = max(0, total - st)
-                report.append("attack window moved to the Skyrim hit frame: starts at frame %d of %d, %d frames long" % (
-                    hits[0], total, lo["durationInFrames"]))
+                    ph["recover"]["startFrame"] = en; ph["recover"]["durationInFrames"] = total - en
+                report.append("attack window set for the blow at frame %d of %d: loop from %d, %d frames long%s" % (
+                    blow, total, st, en - st, "" if en - st >= 6 else "  <-- TOO SHORT, no damage"))
             wh = [e for e in evs if isinstance(e, dict) and e.get("type") == "Sound" and "whoosh" in str(e.get("eventName"))]
             if swings and wh:
                 for e in wh[len(swings):]:
