@@ -467,7 +467,7 @@ gang.stage = {
         -- name, device with one sequence per clip, device with one sequence per whole combo
         { 'New',  'kinetic_override\\stage\\ko_stage_ours.ent', 'kinetic_override\\stage\\ko_stage_ours_c.ent' },   -- one-handed, as in Skyrim (the set fights use)
         { 'RoundTrip', 'kinetic_override\\stage\\ko_stage_old.ent',  'kinetic_override\\stage\\ko_stage_old_c.ent' },    -- the game's clips exported and imported again, unchanged
-        { 'TrueLen', 'kinetic_override\\stage\\ko_stage_arms.ent', 'kinetic_override\\stage\\ko_stage_arms_c.ent' },   -- as New, but some clips keep their Skyrim length
+        { 'GameLen', 'kinetic_override\\stage\\ko_stage_arms.ent', 'kinetic_override\\stage\\ko_stage_arms_c.ent' },   -- as New, but every clip squeezed into the game clip's length
         { 'Game', 'kinetic_override\\stage\\ko_stage_game.ent', 'kinetic_override\\stage\\ko_stage_game_c.ent' },
     },
     slow = false,   -- quarter speed, to read the poses
@@ -619,7 +619,7 @@ function gang.stageTick()
                 local total = 0
                 for _, c in ipairs(j.chain and j.chain[2] or { j.clip }) do total = total + (gang.stage.lens[c] or 0.6) end
                 if j.chain then total = total + 0.6 else total = total - 0.03 end
-                if j.set == 'TrueLen' then total = total + 1.0 end   -- its clips can be longer than the game's
+                if j.set == 'New' then total = total + 1.0 end   -- its clips can be longer than the game's
                 if gang.stage.slow then total = total * 4 end
                 table.insert(gang.stage.later, { ent = j.ent, set = j.set, clips = { j.clip, gang.stage.idle }, n = 2,
                     at = os.clock() + total })

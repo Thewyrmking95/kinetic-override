@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from glb_info import load
 from glb_author import qmul, qconj, qrot, cross, snap
 import hkx_spline
+import hkx_notes
 
 ID = [0.0, 0.0, 0.0, 1.0]
 
@@ -389,6 +390,8 @@ def main():
         # "lengths" in the map: a clip may get a new length ("source" = the Skyrim clip's own). The whole
         # clip is retimed evenly at the end: every key of every bone, the constant tracks and the events.
         want = lengths.get(clip)
+        if want is None and ">" not in hkx and F > 2:   # "*" names the length of every plain clip not listed
+            want = lengths.get("*")
         new_dur = hk["duration"] if want == "source" else float(want) if want else dur
         n = max(2, int(round(new_dur * 30)) + 1)
         rows = {node: [] for node in order}
@@ -596,6 +599,41 @@ def main():
                     e["startFrame"] = int(round(s0 * kt))
                     e["durationInFrames"] = int(round((s0 + d0) * kt)) - e["startFrame"]
             report.append("retimed from %.2f s to %.2f s (keys, constant tracks and events alike)" % (dur, new_dur))
+        # the Skyrim clip's own markers say when the blade lands (HitFrame) and when it whooshes
+        # (weaponSwing): the game's attack window (Phase startup / loop) and whoosh sounds move there
+        src_hkx = hkx.replace("+>", ">").split(">")[0] if (">" not in hkx or "+>" in hkx) else None
+        ex = a.get("extras") or {}
+        if src_hkx and isinstance(ex.get("animEvents"), list):
+            sn = hkx_notes.notes(src_hkx)
+            sdur = hkx_spline.decode(src_hkx)["duration"] if "+>" in hkx else hk["duration"]
+            part = (hkx_spline.decode(src_hkx)["frames"] - 1) / float(F - 1) if "+>" in hkx else 1.0
+            total = int(round(new_dur * 30))
+            def fr(t):
+                return max(0, min(total, int(round(t / sdur * part * new_dur * 30)))) if sdur > 0 else 0
+            hits = [fr(t) for t, x in sn if x == "HitFrame"]
+            swings = [fr(t) for t, x in sn if x == "weaponSwing"]
+            evs = ex["animEvents"]
+            ph = {e.get("eventName"): e for e in evs if isinstance(e, dict) and e.get("type") == "Phase"}
+            if hits and "startup" in ph and "loop" in ph:
+                lo = ph["loop"]
+                width = max(lo.get("durationInFrames") or 6, hits[-1] - hits[0] + 2)
+                ph["startup"]["startFrame"] = 0; ph["startup"]["durationInFrames"] = hits[0]
+                lo["startFrame"] = hits[0]; lo["durationInFrames"] = max(1, min(width, total - hits[0]))
+                if "recover" in ph:
+                    st = lo["startFrame"] + lo["durationInFrames"]
+                    ph["recover"]["startFrame"] = st; ph["recover"]["durationInFrames"] = max(0, total - st)
+                report.append("attack window moved to the Skyrim hit frame: starts at frame %d of %d, %d frames long" % (
+                    hits[0], total, lo["durationInFrames"]))
+            wh = [e for e in evs if isinstance(e, dict) and e.get("type") == "Sound" and "whoosh" in str(e.get("eventName"))]
+            if swings and wh:
+                for e in wh[len(swings):]:
+                    evs.remove(e)
+                for i, s_ in enumerate(swings):
+                    if i < len(wh):
+                        wh[i]["startFrame"] = s_
+                    else:
+                        e = dict(wh[-1]); e["startFrame"] = s_; evs.append(e)
+                report.append("whoosh sound at frame " + ", ".join(str(s_) for s_ in swings))
         print("%s <- %s: %.2fs, %d keys from %d Skyrim frames (%.2fs)" % (clip, os.path.basename(hkx), dur, n, F, hk["duration"]))
         for r in report:
             print("   " + r)
