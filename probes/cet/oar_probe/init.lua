@@ -525,10 +525,10 @@ function gang.stagePlay(setIndex, clip)
             gang.stageAttach(ent, key)
             if gang.stage.current[key] ~= setIndex then
                 if gang.stage.current[key] then ws:StopNpcInWorkspot(ent) end
-                ws:PlayInDeviceSimple(ent, ent, false, CName.new(s[2]), CName.new(''), CName.new(''), 0.3, WorkspotSlidingBehaviour.DontPlayAtResourcePosition, nil)
+                ws:PlayInDeviceSimple(ent, ent, false, CName.new(s[2]), CName.new(''), CName.new(''), 0.3, WorkspotSlidingBehaviour.PlayAtResourcePosition, nil)
                 gang.stage.current[key] = setIndex
             end
-            table.insert(gang.stage.jobs, { id = id, clip = clip, tries = 0, set = s[1] })
+            table.insert(gang.stage.jobs, { id = id, clip = clip, tries = 0, set = s[1], pos = ent:GetWorldPosition(), rot = ent:GetWorldOrientation() })
             n = n + 1
         end)
         if not ok then print('[OARProbe] STAGE play failed: ' .. tostring(err)) end
@@ -558,6 +558,14 @@ function gang.stageTick()
                 ws:SendJumpToAnimEnt(ent, CName.new(j.clip), true)
                 local len = ent:GetAnimationControllerComponent():GetAnimationDuration(CName.new(j.clip))
                 print(string.format('[OARProbe] STAGE %s jump to %s after %d ticks, clip length on this NPC %.2f', j.set, j.clip, j.tries, len))
+                -- seen in game: entering the workspot threw the NPC 1.9 km away. Bring him back.
+                local now = ent:GetWorldPosition()
+                local far = math.sqrt((now.x - j.pos.x) ^ 2 + (now.y - j.pos.y) ^ 2 + (now.z - j.pos.z) ^ 2)
+                print(string.format('[OARProbe] STAGE entering moved the NPC %.1f m', far))
+                if far > 2 then
+                    Game.GetTeleportationFacility():Teleport(ent, j.pos, j.rot:ToEulerAngles())
+                    print('[OARProbe] STAGE teleported him back')
+                end
                 done = true
             end
         end)
