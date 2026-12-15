@@ -27,10 +27,13 @@ KineticOverrideProbe.Ring.when: [ "distance > 4", "distance < 10" ]
 # A rule about V instead of NPCs: add target: n"player".
 #    Conditions about V's own state: "crouching", "sprinting", "weapon" (any weapon
 #    in hand), "melee", "ranged", "vehicle", "swimming", and "combat".
-#    Here: on while V holds a weapon and is standing.
+#    "weapon <type>" asks for one weapon type, named as the game does without the
+#    prefix: handgun, revolver, rifle, assaultrifle, shotgun, submachinegun,
+#    sniperrifle, katana, knife, fists, mantisblades, ...
+#    Here: on while V has fists up and is standing.
 KineticOverrideProbe.VArmed.switch: n"KO_VProbe"
 KineticOverrideProbe.VArmed.target: n"player"
-KineticOverrideProbe.VArmed.when: [ "weapon", "not crouching" ]
+KineticOverrideProbe.VArmed.when: [ "weapon fists", "not crouching" ]
 
 # Debug settings for crash hunting.
 # dryRun true: rules are checked but no switch is flipped.

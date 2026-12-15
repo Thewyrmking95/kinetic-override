@@ -34,7 +34,8 @@ enum KOKind {
   Melee = 14,
   Ranged = 15,
   Vehicle = 16,
-  Swimming = 17
+  Swimming = 17,
+  WeaponType = 18
 }
 
 // Values that are the same for every NPC during one tick.
@@ -52,6 +53,9 @@ public class KOEnv {
   public let ranged: Bool;
   public let vehicle: Bool;
   public let swimming: Bool;
+  // The held weapon's game type in lower case without its prefix: "handgun",
+  // "katana", "fists", "mantisblades" (from Wea_Handgun, Cyb_MantisBlades, ...).
+  public let weaponType: String;
 
   // Reads V's stance, weapon and vehicle state once per tick.
   public func ReadPlayer(player: ref<PlayerPuppet>) -> Void {
@@ -72,6 +76,10 @@ public class KOEnv {
       this.weapon = true;
       this.melee = held.IsMelee();
       this.ranged = held.IsRanged();
+      let type = WeaponObject.GetWeaponType(held.GetItemID());
+      let name = StrLower(EnumValueToString("gamedataItemType", Cast<Int64>(EnumInt(type))));
+      name = StrReplace(name, "wea_", "");
+      this.weaponType = StrReplace(name, "cyb_", "");
     }
   }
 
@@ -80,7 +88,7 @@ public class KOEnv {
     let text = "";
     if this.crouching { text += " crouching"; }
     if this.sprinting { text += " sprinting"; }
-    if this.weapon { text += " weapon"; }
+    if this.weapon { text += " weapon(" + this.weaponType + ")"; }
     if this.melee { text += " melee"; }
     if this.ranged { text += " ranged"; }
     if this.vehicle { text += " vehicle"; }
@@ -95,6 +103,7 @@ public class KOCondition {
   public let negate: Bool;
   public let a: Float;
   public let b: Float;
+  public let text: String;
 
   // Returns null when the text is not understood.
   public static func Parse(text: String) -> ref<KOCondition> {
@@ -133,6 +142,11 @@ public class KOCondition {
       return null;
     }
     if extra == 1 {
+      if Equals(word, "weapon") {
+        c.kind = KOKind.WeaponType;
+        c.text = tokens[i + 1];
+        return c;
+      }
       if Equals(word, "chance") {
         c.kind = KOKind.Chance;
         c.a = StringToFloat(tokens[i + 1]);
@@ -219,6 +233,9 @@ public class KOCondition {
         break;
       case KOKind.Swimming:
         result = env.swimming;
+        break;
+      case KOKind.WeaponType:
+        result = env.weapon && Equals(env.weaponType, this.text);
         break;
       case KOKind.HealthLess:
         result = KOCondition.HealthPercent(npc, env) < this.a;

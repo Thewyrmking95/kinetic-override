@@ -65,9 +65,10 @@ MyPack.VWalk.when: [ "time 20-6" ]
 | `chance N` | A fixed N percent of characters | No |
 | `crouching`, `sprinting` | V's stance | Yes |
 | `weapon`, `melee`, `ranged` | V holds a weapon (any, melee, ranged). Raised fists count as melee. | Yes |
+| `weapon <type>` | V holds that weapon type, named as the game does without the prefix: `handgun`, `revolver`, `rifle`, `shotgun`, `katana`, `knife`, `fists`, `mantisblades`, ... | No |
 | `vehicle` | V is in a vehicle | Yes |
 | `swimming` | V is in water | No |
-| `not ...` | Inverts any condition above | No |
+| `not ...` | Inverts any condition above | Yes |
 
 A working sample pack is in `probes\archivexl` (`KineticOverrideProbe.xl` and `.yaml`).
 
