@@ -27,6 +27,13 @@ Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_
 python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json" stamp=1.02
 
 cmd /c "`"$wk\OarWkHost.exe`" `"$game`" `"$b\raw`" `"$b\archive`" Anims 2>&1" | Select-String 'Error|Imported'
+# stage workspots: play one clip on demand (converted set and the game's own, side by side)
+$ws = "$root\work\ws"
+New-Item -ItemType Directory -Force "$ws\gen", "$b\archive\kinetic_override\stage" | Out-Null
+$clips = (python -c "import json;print(' '.join(json.load(open(r'work\skyrim\map.json'))['clips']))").Split(' ')
+python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_ours.workspot.json" "$new\ma_katana_test_action.anims" idle_combat @clips
+python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_game.workspot.json" "$rel\ma_corpo_katana_action_combat.anims" idle_combat @clips
+Get-ChildItem "$ws\gen" -Filter *.json | ForEach-Object { & "$wk\WolvenKit.CLI.exe" convert deserialize $_.FullName -o "$b\archive\kinetic_override\stage" 2>&1 | Select-String 'rror' }
 & "$wk\WolvenKit.CLI.exe" pack "$b\archive" -o "$b\out" 2>&1 | Select-String 'Error|Finished'
 Get-ChildItem "$b\archive\$new", "$b\out" | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.Name }
 if ($NoInstall) { return }

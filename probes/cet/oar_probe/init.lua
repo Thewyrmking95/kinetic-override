@@ -430,6 +430,7 @@ function gang.draw()
         if ImGui.Button('Stop##play' .. i) then gang.play(r[1], r[2], 0.0) end
     end
     if ImGui.Button('Refresh the play list') then gang.rulesRead() end
+    gang.stageDraw()
 end
 
 function gang.rulesRead()
@@ -453,6 +454,133 @@ function gang.play(rule, switch, weight)
     end
     print(string.format('[OARProbe] PLAY %s switch %s weight %.0f on %d spawned', rule, switch, weight, done))
     say(string.format('%s %s on %d spawned NPCs.', weight > 0 and 'Playing' or 'Stopped', rule, done))
+end
+
+-- Stage: play ONE named clip on the spawned NPCs, no fight and no target. Each NPC gets a
+-- workspot component (it is then its own "device") naming a stage workspot built by
+-- src\make_workspot.py: one looping sequence per clip. Play enters the workspot, the tick
+-- then jumps to the clip once the NPC is in it.
+gang.stage = {
+    sets = {
+        { 'Converted', 'ko_stage_ours', 'kinetic_override\\stage\\ko_stage_ours.workspot' },
+        { 'Game',      'ko_stage_game', 'kinetic_override\\stage\\ko_stage_game.workspot' },
+    },
+    clips = {
+        'melee_combo_01_p1', 'melee_combo_01_p2', 'melee_combo_01_p3',
+        'melee_combo_02_p1', 'melee_combo_02_p2', 'melee_combo_02_p3',
+        'melee_combo_close_01_p1', 'melee_combo_close_01_p2', 'melee_combo_close_01_p3',
+        'melee_combo_infinite_attack_01', 'melee_combo_infinite_attack_02', 'melee_combo_infinite_attack_03',
+        'melee_combo_01_p1_from_idle', 'melee_combo_02_p1_from_idle',
+    },
+    attached = {}, jobs = {}, current = {},
+}
+
+function gang.stageRef(path)
+    local ref, how = nil, 'none'
+    for _, try in ipairs({
+        { 'ResRef.FromString', function() return ResRef.FromString(path) end },
+        { 'ResRef.FromName', function() return ResRef.FromName(path) end },
+        { 'plain string', function() return path end },
+    }) do
+        local ok, v = pcall(try[2])
+        if ok and v ~= nil then ref, how = v, try[1]; break end
+    end
+    return ref, how
+end
+
+function gang.stageAttach(ent, key)
+    if gang.stage.attached[key] then return end
+    gang.stage.attached[key] = true
+    for _, s in ipairs(gang.stage.sets) do
+        local ok, err = pcall(function()
+            local c = workWorkspotResourceComponent.new()
+            c.name = CName.new(s[2])
+            local ref, how = gang.stageRef(s[3])
+            c.workspotResource = ref
+            ent:AddComponent(c)
+            print('[OARProbe] STAGE component ' .. s[2] .. ' added (' .. how .. '), found: ' .. tostring(ent:FindComponentByName(CName.new(s[2])) ~= nil))
+        end)
+        if not ok then print('[OARProbe] STAGE component ' .. s[2] .. ' failed: ' .. tostring(err)) end
+    end
+    -- a calm fighter has not drawn his sword: put one in his hand so the swings can be read
+    local okItem, errItem = pcall(function()
+        local ts = Game.GetTransactionSystem()
+        local item = ItemID.FromTDBID(TweakDBID.new('Items.Preset_Katana_Default'))
+        if not ts:GetItemInSlot(ent, TweakDBID.new('AttachmentSlots.WeaponRight')) then
+            ts:GiveItem(ent, item, 1)
+            ts:AddItemToSlot(ent, TweakDBID.new('AttachmentSlots.WeaponRight'), item)
+        end
+    end)
+    print('[OARProbe] STAGE katana in hand: ' .. (okItem and 'ok' or tostring(errItem)))
+end
+
+function gang.stagePlay(setIndex, clip)
+    local s = gang.stage.sets[setIndex]
+    local ws = Game.GetWorkspotSystem()
+    local n = 0
+    for _, id in ipairs(spawned) do
+        local ok, err = pcall(function()
+            local ent = Game.FindEntityByID(id)
+            local key = tostring(id.hash)
+            gang.stageAttach(ent, key)
+            if gang.stage.current[key] ~= setIndex then
+                if gang.stage.current[key] then ws:StopNpcInWorkspot(ent) end
+                ws:PlayInDeviceSimple(ent, ent, false, CName.new(s[2]), CName.new(''), CName.new(''), 0.3, WorkspotSlidingBehaviour.DontPlayAtResourcePosition, nil)
+                gang.stage.current[key] = setIndex
+            end
+            table.insert(gang.stage.jobs, { id = id, clip = clip, tries = 0, set = s[1] })
+            n = n + 1
+        end)
+        if not ok then print('[OARProbe] STAGE play failed: ' .. tostring(err)) end
+    end
+    say(string.format('%s clip %s asked on %d spawned NPCs.', s[1], clip, n))
+end
+
+function gang.stageStop()
+    local ws = Game.GetWorkspotSystem()
+    for _, id in ipairs(spawned) do
+        pcall(function() ws:StopNpcInWorkspot(Game.FindEntityByID(id)) end)
+        gang.stage.current[tostring(id.hash)] = nil
+    end
+    gang.stage.jobs = {}
+    say('Stage stopped.')
+end
+
+function gang.stageTick()
+    local ws = Game.GetWorkspotSystem()
+    for i = #gang.stage.jobs, 1, -1 do
+        local j = gang.stage.jobs[i]
+        j.tries = j.tries + 1
+        local done = false
+        pcall(function()
+            local ent = Game.FindEntityByID(j.id)
+            if ws:IsActorInWorkspot(ent) then
+                ws:SendJumpToAnimEnt(ent, CName.new(j.clip), true)
+                local len = ent:GetAnimationControllerComponent():GetAnimationDuration(CName.new(j.clip))
+                print(string.format('[OARProbe] STAGE %s jump to %s after %d ticks, clip length on this NPC %.2f', j.set, j.clip, j.tries, len))
+                done = true
+            end
+        end)
+        if done then
+            table.remove(gang.stage.jobs, i)
+        elseif j.tries > 300 then
+            print('[OARProbe] STAGE ' .. j.clip .. ': the NPC never entered the workspot')
+            say('Stage: the NPC never entered the workspot (see log).')
+            table.remove(gang.stage.jobs, i)
+        end
+    end
+end
+
+function gang.stageDraw()
+    ImGui.Text('Play one clip (spawn a Tyger katana man with Calm mode ticked first):')
+    if ImGui.Button('Stop the clip') then gang.stageStop() end
+    for i, clip in ipairs(gang.stage.clips) do
+        if ImGui.Button('Converted##st' .. i) then gang.stagePlay(1, clip) end
+        ImGui.SameLine()
+        if ImGui.Button('Game##st' .. i) then gang.stagePlay(2, clip) end
+        ImGui.SameLine()
+        ImGui.Text(clip)
+    end
 end
 
 local function checkPending()
@@ -901,6 +1029,7 @@ registerForEvent('onUpdate', function()
         end
     end
     if #pending > 0 then checkPending() end
+    if #gang.stage.jobs > 0 then pcall(gang.stageTick) end
     if patrol.on and os.clock() >= patrol.nextAt then
         if #spawned == 0 then patrol.on = false else patrolStep() end
     end
