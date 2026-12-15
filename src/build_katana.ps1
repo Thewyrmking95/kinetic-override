@@ -33,6 +33,8 @@ New-Item -ItemType Directory -Force "$ws\gen", "$b\archive\kinetic_override\stag
 $clips = (python -c "import json;print(' '.join(json.load(open(r'work\skyrim\map.json'))['clips']))").Split(' ')
 python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_ours.workspot.json" "$new\ma_katana_test_action.anims" idle_combat @clips
 python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_game.workspot.json" "$rel\ma_corpo_katana_action_combat.anims" idle_combat @clips
+python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_ours.ent.json" 'kinetic_override\stage\ko_stage_ours.workspot'
+python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_game.ent.json" 'kinetic_override\stage\ko_stage_game.workspot'
 Get-ChildItem "$ws\gen" -Filter *.json | ForEach-Object { & "$wk\WolvenKit.CLI.exe" convert deserialize $_.FullName -o "$b\archive\kinetic_override\stage" 2>&1 | Select-String 'rror' }
 & "$wk\WolvenKit.CLI.exe" pack "$b\archive" -o "$b\out" 2>&1 | Select-String 'Error|Finished'
 Get-ChildItem "$b\archive\$new", "$b\out" | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.Name }

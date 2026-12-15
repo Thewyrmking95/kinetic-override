@@ -456,14 +456,16 @@ function gang.play(rule, switch, weight)
     say(string.format('%s %s on %d spawned NPCs.', weight > 0 and 'Playing' or 'Stopped', rule, done))
 end
 
--- Stage: play ONE named clip on the spawned NPCs, no fight and no target. Each NPC gets a
--- workspot component (it is then its own "device") naming a stage workspot built by
--- src\make_workspot.py: one looping sequence per clip. Play enters the workspot, the tick
--- then jumps to the clip once the NPC is in it.
+-- Stage: play ONE named clip on the spawned NPCs, no fight and no target. A small device
+-- entity (src\make_stage_ent.py) carrying a workspot component is spawned on the NPC's
+-- spot; the NPC is played "in" that device, then sent to the clip by name. The workspot
+-- (src\make_workspot.py) has one looping sequence per clip.
+-- Seen in game: a workspot component added to the NPC itself at run time has no place of
+-- its own, and entering it sent the NPC to the world's origin. Hence the device.
 gang.stage = {
     sets = {
-        { 'Converted', 'ko_stage_ours', 'kinetic_override\\stage\\ko_stage_ours.workspot' },
-        { 'Game',      'ko_stage_game', 'kinetic_override\\stage\\ko_stage_game.workspot' },
+        { 'Converted', 'kinetic_override\\stage\\ko_stage_ours.ent' },
+        { 'Game',      'kinetic_override\\stage\\ko_stage_game.ent' },
     },
     clips = {
         'melee_combo_01_p1', 'melee_combo_01_p2', 'melee_combo_01_p3',
@@ -472,46 +474,12 @@ gang.stage = {
         'melee_combo_infinite_attack_01', 'melee_combo_infinite_attack_02', 'melee_combo_infinite_attack_03',
         'melee_combo_01_p1_from_idle', 'melee_combo_02_p1_from_idle',
     },
-    attached = {}, jobs = {}, current = {},
+    armed = {}, devices = {}, jobs = {}, current = {},
 }
 
-function gang.stageRef(path)
-    local ref, how = nil, 'none'
-    for _, try in ipairs({
-        { 'ResRef.FromString', function() return ResRef.FromString(path) end },
-        { 'ResRef.FromName', function() return ResRef.FromName(path) end },
-        { 'plain string', function() return path end },
-    }) do
-        local ok, v = pcall(try[2])
-        if ok and v ~= nil then ref, how = v, try[1]; break end
-    end
-    return ref, how
-end
-
-function gang.stageAttach(ent, key)
-    if gang.stage.attached[key] then return end
-    gang.stage.attached[key] = true
-    for _, s in ipairs(gang.stage.sets) do
-        local ok, err = pcall(function()
-            local c = workWorkspotResourceComponent.new()
-            c.name = CName.new(s[2])
-            local ref, how = gang.stageRef(s[3])
-            c.workspotResource = ref
-            -- The component is a placed one, and added at run time it is not tied to the NPC:
-            -- its place stayed the world's origin and the NPC was sent there (seen in game).
-            -- So write the NPC's own place into it.
-            local okPlace, errPlace = pcall(function()
-                local wt = WorldTransform.new()
-                WorldTransform.SetPosition(wt, ent:GetWorldPosition())
-                WorldTransform.SetOrientation(wt, ent:GetWorldOrientation())
-                c.localTransform = wt
-            end)
-            print('[OARProbe] STAGE place written: ' .. (okPlace and 'ok' or tostring(errPlace)))
-            ent:AddComponent(c)
-            print('[OARProbe] STAGE component ' .. s[2] .. ' added (' .. how .. '), found: ' .. tostring(ent:FindComponentByName(CName.new(s[2])) ~= nil))
-        end)
-        if not ok then print('[OARProbe] STAGE component ' .. s[2] .. ' failed: ' .. tostring(err)) end
-    end
+function gang.stageArm(ent, key)
+    if gang.stage.armed[key] then return end
+    gang.stage.armed[key] = true
     -- a calm fighter has not drawn his sword: put one in his hand so the swings can be read
     local okItem, errItem = pcall(function()
         local ts = Game.GetTransactionSystem()
@@ -524,28 +492,33 @@ function gang.stageAttach(ent, key)
     print('[OARProbe] STAGE katana in hand: ' .. (okItem and 'ok' or tostring(errItem)))
 end
 
+function gang.stageDevice(ent, key, setIndex)
+    local slot = key .. '/' .. setIndex
+    if gang.stage.devices[slot] then return gang.stage.devices[slot] end
+    local spec = DynamicEntitySpec.new()
+    spec.templatePath = ResRef.FromString(gang.stage.sets[setIndex][2])
+    spec.position = ent:GetWorldPosition()
+    spec.orientation = ent:GetWorldOrientation()
+    spec.persistState = false
+    spec.persistSpawn = false
+    local id = Game.GetDynamicEntitySystem():CreateEntity(spec)
+    gang.stage.devices[slot] = id
+    print('[OARProbe] STAGE device asked for ' .. gang.stage.sets[setIndex][1])
+    return id
+end
+
 function gang.stagePlay(setIndex, clip)
     local s = gang.stage.sets[setIndex]
-    local ws = Game.GetWorkspotSystem()
     local n = 0
     for _, id in ipairs(spawned) do
         local ok, err = pcall(function()
             local ent = Game.FindEntityByID(id)
+            if not ent then return end
             local key = tostring(id.hash)
-            gang.stageAttach(ent, key)
-            if gang.stage.current[key] ~= setIndex then
-                if gang.stage.current[key] then ws:StopNpcInWorkspot(ent) end
-                -- seen in game: modes 1 with either placement value threw the NPC to the world's
-                -- origin. The mode buttons try the other ways of naming the workspot's place.
-                local m, name, none = gang.stage.mode or 1, CName.new(s[2]), CName.new('')
-                if m == 1 then ws:PlayInDeviceSimple(ent, ent, false, name, none, none, 0.0, WorkspotSlidingBehaviour.PlayAtResourcePosition, nil)
-                elseif m == 2 then ws:PlayInDeviceSimple(ent, ent, false, none, name, none, 0.0, WorkspotSlidingBehaviour.DontPlayAtResourcePosition, nil)
-                elseif m == 3 then ws:PlayInDeviceSimple(ent, ent, false, name, name, none, 0.0, WorkspotSlidingBehaviour.DontPlayAtResourcePosition, nil)
-                else ws:PlayNpcInWorkspot(ent, ent, ent, name, none, 0.3, none) end
-                print('[OARProbe] STAGE entered with mode ' .. m)
-                gang.stage.current[key] = setIndex
-            end
-            table.insert(gang.stage.jobs, { id = id, clip = clip, tries = 0, set = s[1], ent = ent, pos = ent:GetWorldPosition(), rot = ent:GetWorldOrientation() })
+            gang.stageArm(ent, key)
+            local dev = gang.stageDevice(ent, key, setIndex)
+            table.insert(gang.stage.jobs, { ent = ent, key = key, dev = dev, setIndex = setIndex, set = s[1], clip = clip,
+                tries = 0, started = false, pos = ent:GetWorldPosition() })
             n = n + 1
         end)
         if not ok then print('[OARProbe] STAGE play failed: ' .. tostring(err)) end
@@ -570,19 +543,22 @@ function gang.stageTick()
         j.tries = j.tries + 1
         local done = false
         local okTick, errTick = pcall(function()
-            local ent = j.ent
-            if ws:IsActorInWorkspot(ent) then
-                ws:SendJumpToAnimEnt(ent, CName.new(j.clip), true)
-                local len = ent:GetAnimationControllerComponent():GetAnimationDuration(CName.new(j.clip))
-                print(string.format('[OARProbe] STAGE %s jump to %s after %d ticks, clip length on this NPC %.2f', j.set, j.clip, j.tries, len))
-                -- seen in game: entering the workspot threw the NPC 1.9 km away. Bring him back.
-                local now = ent:GetWorldPosition()
-                local far = math.sqrt((now.x - j.pos.x) ^ 2 + (now.y - j.pos.y) ^ 2 + (now.z - j.pos.z) ^ 2)
-                print(string.format('[OARProbe] STAGE entering moved the NPC %.1f m', far))
-                if far > 2 then
-                    Game.GetTeleportationFacility():Teleport(ent, j.pos, j.rot:ToEulerAngles())
-                    print('[OARProbe] STAGE teleported him back')
+            if not j.started then
+                local dev = Game.FindEntityByID(j.dev)
+                if not dev then return end
+                if gang.stage.current[j.key] ~= j.setIndex then
+                    if gang.stage.current[j.key] then ws:StopNpcInWorkspot(j.ent) end
+                    ws:PlayInDevice(dev, j.ent)
+                    gang.stage.current[j.key] = j.setIndex
+                    print(string.format('[OARProbe] STAGE %s: device there after %d ticks (%s), play asked', j.set, j.tries, tostring(dev:GetClassName())))
                 end
+                j.started = true
+                j.tries = 0
+            elseif ws:IsActorInWorkspot(j.ent) then
+                ws:SendJumpToAnimEnt(j.ent, CName.new(j.clip), true)
+                local now = j.ent:GetWorldPosition()
+                local far = math.sqrt((now.x - j.pos.x) ^ 2 + (now.y - j.pos.y) ^ 2 + (now.z - j.pos.z) ^ 2)
+                print(string.format('[OARProbe] STAGE %s jump to %s after %d ticks, NPC moved %.1f m', j.set, j.clip, j.tries, far))
                 done = true
             end
         end)
@@ -590,8 +566,8 @@ function gang.stageTick()
         if done then
             table.remove(gang.stage.jobs, i)
         elseif j.tries > 300 then
-            print('[OARProbe] STAGE ' .. j.clip .. ': the NPC never entered the workspot')
-            say('Stage: the NPC never entered the workspot (see log).')
+            print('[OARProbe] STAGE ' .. j.clip .. ': gave up (' .. (j.started and 'the NPC never entered the workspot' or 'the device never appeared') .. ')')
+            say('Stage: gave up on ' .. j.clip .. ' (see log).')
             table.remove(gang.stage.jobs, i)
         end
     end
@@ -600,10 +576,6 @@ end
 function gang.stageDraw()
     ImGui.Text('Play one clip (spawn a Tyger katana man with Calm mode ticked first):')
     if ImGui.Button('Stop the clip') then gang.stageStop() end
-    for m = 1, 4 do
-        ImGui.SameLine()
-        if ImGui.Button(((gang.stage.mode or 1) == m and '[Mode ' or 'Mode ') .. m .. ((gang.stage.mode or 1) == m and ']' or '')) then gang.stage.mode = m end
-    end
     for i, clip in ipairs(gang.stage.clips) do
         if ImGui.Button('Converted##st' .. i) then gang.stagePlay(1, clip) end
         ImGui.SameLine()
