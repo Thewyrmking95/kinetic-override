@@ -119,6 +119,50 @@ local function pickRecord(names)
     return names[#names]
 end
 
+-- Gang fighters, for combat rules. The record decides weapon and behaviour, and the
+-- game has hundreds with uneven names, so the first click looks one up by words in
+-- its name. Falls back to a civilian record (the body then carries no weapon).
+-- Everything sits in one table so the draw function gains a single upvalue.
+local gang = { names = nil, calmOn = true }
+gang.list = {
+    { 'Tyger Claws man',  'ep1\\characters\\entities\\gang\\gang__ep1_tyger_ma.ent',      { 'tyger_claws', 'ranged', '_ma' }, 'Character.LowlifeMan' },
+    { 'Maelstrom man',    'ep1\\characters\\entities\\gang\\gang__ep1_maelstrom_ma.ent',  { 'maelstrom', 'ranged', '_ma' },   'Character.LowlifeMan' },
+    { 'Valentinos man',   'ep1\\characters\\entities\\gang\\gang__ep1_valentinos_ma.ent', { 'valentinos', 'ranged', '_ma' },  'Character.LowlifeMan' },
+}
+function gang.find(words, fallback)
+    local recordNames = gang.names   -- every character record name, read once
+    if not recordNames then
+        recordNames = {}
+        gang.names = recordNames
+        pcall(function()
+            for _, rec in ipairs(TweakDB:GetRecords('gamedataCharacter_Record')) do
+                local name = TDBID.ToStringDEBUG(rec:GetID())
+                if name and #name > 0 then table.insert(recordNames, name) end
+            end
+        end)
+        table.sort(recordNames)
+        print('[OARProbe] character records read: ' .. #recordNames)
+    end
+    for _, name in ipairs(recordNames) do
+        local low, all = name:lower(), true
+        for _, w in ipairs(words) do if not low:find(w, 1, true) then all = false end end
+        -- skip quest-only and special variants: plain street fighters behave most normally
+        if all and not low:find('boss', 1, true) and not low:find('_q%d') and not low:find('sq%d') and not low:find('mq%d') then
+            return name
+        end
+    end
+    return fallback
+end
+
+-- Calm mode: spawned NPCs are made friendly to V, so a fighter can be watched and
+-- hurt with the buttons without a gunfight.
+function gang.calm(ent)
+    local agent = ent:GetAttitudeAgent()
+    local mine = Game.GetPlayer():GetAttitudeAgent()
+    agent:SetAttitudeGroup(CName.new('player'))
+    agent:SetAttitudeTowards(mine, EAIAttitude.AIA_Friendly)
+end
+
 local function setHour(h)
     local ok, err = pcall(function() Game.GetTimeSystem():SetGameTimeByHMS(h, 0, 0) end)
     say(ok and string.format('Game time set to %02d:00', h) or ('Set time failed: ' .. tostring(err)))
@@ -273,6 +317,27 @@ local function patrolStart()
     if ok then patrolStep() else say('Walk start failed: ' .. tostring(err)) end
 end
 
+function gang.draw()
+    ImGui.Text('Gang fighters (for combat rules):')
+    for i, g in ipairs(gang.list) do
+        if i > 1 then ImGui.SameLine() end
+        if ImGui.Button('Spawn ' .. g[1]) then
+            local record = gang.find(g[3], g[4])
+            print('[OARProbe] GANG record for ' .. g[1] .. ': ' .. record)
+            spawnNpc(g[1], g[2], record)
+        end
+    end
+    local calmNow = ImGui.Checkbox('Calm mode: spawned NPCs are friendly to V', gang.calmOn)
+    if calmNow ~= nil then gang.calmOn = calmNow end
+    if ImGui.Button('Calm every spawned NPC now') then
+        local done = 0
+        for _, id in ipairs(spawned) do
+            if pcall(function() gang.calm(Game.FindEntityByID(id)) end) then done = done + 1 end
+        end
+        say(string.format('Made %d spawned NPCs friendly to V.', done))
+    end
+end
+
 local function checkPending()
     for i = #pending, 1, -1 do
         local p = pending[i]
@@ -283,6 +348,10 @@ local function checkPending()
             local cls, rec, app = describe(ent)
             print(string.format('[OARProbe] SPAWNED %s | %s | record %s | appearance %s', p.label, cls, tostring(rec), tostring(app)))
             print('[OARProbe] SPAWNSETS ' .. p.label .. ' ' .. dumpSets(ent))
+            if gang.calmOn then
+                local okCalm, errCalm = pcall(gang.calm, ent)
+                print('[OARProbe] CALM ' .. p.label .. ': ' .. (okCalm and 'friendly to V' or ('failed: ' .. tostring(errCalm))))
+            end
             lastTarget = ent
             lastLabel = p.label .. ' (spawned)'
             say(p.label .. ' spawned and logged.')
@@ -818,6 +887,8 @@ registerForEvent('onDraw', function()
         for _, s in ipairs(spawnList) do
             if ImGui.Button('Spawn ' .. s[1]) then spawnNpc(s[1], s[2], s[3]) end
         end
+        ImGui.Separator()
+        gang.draw()
         ImGui.Separator()
         if ImGui.CollapsingHeader('Live condition editor') then drawEditor() end
         ImGui.Separator()
