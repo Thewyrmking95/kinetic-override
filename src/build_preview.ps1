@@ -11,8 +11,8 @@ $raw = "$root\work\katana\raw\kinetic_override\katana_test"
 $game = (Get-ChildItem "$root\work\katana\export" -Recurse -Filter 'ma_corpo_katana_action_combat.anims.glb').FullName
 $env:PYTHONPATH = "$root\src"
 python src\glb_trim.py $game "$w\game.glb" @clips
-python src\glb_trim.py "$raw\ma_katana_test_action_old.anims.glb" "$w\old.glb" @clips
+python src\glb_trim.py "$raw\ma_katana_test_action_arms.anims.glb" "$w\old.glb" @clips
 python src\glb_trim.py "$raw\ma_katana_test_action.anims.glb" "$w\new.glb" @clips
 $ErrorActionPreference = 'Continue'
-& $bl -b -P src\blender_preview.py -- "$w\out\base\t0_000_ma_base__full.glb" "$w\rigjson\man_base_deformations.rig.json" "$w\katana_preview.blend" "Game=$w\game.glb" "First conversion=$w\old.glb" "Fixed conversion=$w\new.glb" -- @clips 2>&1 | Select-String 'PREVIEW|Error|Traceback|line '
+& $bl -b -P src\blender_preview.py -- "$w\out\base\t0_000_ma_base__full.glb" "$w\rigjson\man_base_deformations.rig.json" "$w\katana_preview.blend" "Game=$w\game.glb" "One hand=$w\old.glb" "Two hands=$w\new.glb" -- @clips 2>&1 | Select-String 'PREVIEW|Error|Traceback|line '
 if ($Open) { Start-Process $bl -ArgumentList "`"$w\katana_preview.blend`"", '-P', "`"$root\src\blender_autoplay.py`"" }

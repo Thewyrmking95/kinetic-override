@@ -383,7 +383,7 @@ def main():
                 return qmul(pq, g_rot(i, t)), [pp[j] + r[j] for j in range(3)]
             return g_rot(i, t), g_pos(i, t)
         wl_rot, wl_pos, gap = [], [], []
-        reach_gap = []
+        reach_gap = []; wr_rows = []; edge_sign = [0]
         for A in arms:
             A["seq"] = []; A["plan"] = None
         for pas, k in [(0, k) for k in range(n if fix_arms else 0)] + [(1, k) for k in range(n)]:
@@ -420,24 +420,43 @@ def main():
                     fix_arm(arm, model, rot, pos, dir_s, arm["plan"] if pas else None, k)
                 if pas == 0:
                     continue
+                # The sword. Skyrim's Weapon bone and this game's WeaponRight both have the blade along
+                # their +Y; the cutting edge is Skyrim's -X or +X (its swords are two-edged, the clips
+                # flip freely) and -Z here. Take the blade's direction from Skyrim and turn the edge to
+                # the knuckle side of the hand, as a katana is held.
+                t = dur * k / (n - 1)
+                s_w, s_h = sidx["Weapon"], arms[1]["hd"]
+                blade = dir_s(qrot(rot[s_w], [0.0, 1.0, 0.0]))
+                edge = dir_s(qrot(rot[s_w], [-1.0, 0.0, 0.0]))
+                knuck = dir_s(qrot(rot[s_h], sk[sidx["NPC R Finger20"]]["pos"][:3]))
+                dk = sum(edge[j] * knuck[j] for j in range(3))
+                if edge_sign[0] == 0 or dk * edge_sign[0] < -0.5:
+                    edge_sign[0] = 1 if dk >= 0 else -1
+                edge = [x * edge_sign[0] for x in edge]
+                wr_q = frame_to_frame([0.0, 1.0, 0.0], [0.0, 0.0, -1.0], blade, edge)
+                q = qnorm(qmul(qconj(model[RH]), wr_q))
+                if wr_rows and sum(wr_rows[-1][j] * q[j] for j in range(4)) < 0:
+                    q = [-x for x in q]
+                wr_rows.append(q)
                 if two_hands:
                     # The game holds a katana in both hands and, between attacks, pulls the left hand
                     # to the sword whatever the clip says (seen in game: the whole left arm yanked a
                     # metre to a sword that the one-handed Skyrim swing held far away). So the left
                     # hand goes where the game's own clip has it relative to the right hand, and the
                     # left arm is solved to reach it (elbow as a hinge, elbow side as converted).
-                    t = dur * k / (n - 1)
                     A = arms[0]
                     def npos(node):
                         if node == hips:
                             return [0.0, 0.0, 0.0]
                         pp = npos(parent[node]); r = qrot(model[parent[node]], g_pos(node, t))
                         return [pp[j] + r[j] for j in range(3)]
-                    gq_r, gp_r = g_world(RH, t); gq_l, gp_l = g_world(LH, t)
-                    tq = qmul(model[RH], qmul(qconj(gq_r), gq_l))
-                    r = qrot(model[RH], qrot(qconj(gq_r), sub(gp_l, gp_r)))
+                    # the left hand keeps its place on the hilt: as in the game's clip, seen from the sword
+                    gq_r, gp_r = g_world(WR, t); gq_l, gp_l = g_world(LH, t)
+                    tq = qmul(wr_q, qmul(qconj(gq_r), gq_l))
+                    r = qrot(wr_q, qrot(qconj(gq_r), sub(gp_l, gp_r)))
                     rhp = npos(RH); S = npos(A["ar"]); hint = sub(npos(A["fo"]), S)
-                    tp = [rhp[j] + r[j] for j in range(3)]
+                    r2 = qrot(model[RH], g_pos(WR, t))
+                    tp = [rhp[j] + r2[j] + r[j] for j in range(3)]
                     L1 = math.sqrt(sum(x * x for x in nodes[A["fo"]].get("translation", [1, 0, 0])))
                     L2 = math.sqrt(sum(x * x for x in nodes[A["ha"]].get("translation", [1, 0, 0])))
                     v = sub(tp, S); dist = math.sqrt(sum(x * x for x in v))
@@ -487,7 +506,7 @@ def main():
                 gq_r, gp_r = g_world(WR, t); gq_l, gp_l = g_world(WL, t)
                 rel_q = qmul(qconj(gq_r), gq_l)                      # weapon bone of the left hand, seen from
                 rel_p = qrot(qconj(gq_r), sub(gp_l, gp_r))          # the weapon bone of the right hand (game)
-                nq_r = qmul(model[RH], g_rot(WR, t))
+                nq_r = wr_q if fix_arms else qmul(model[RH], g_rot(WR, t))
                 r = qrot(model[RH], g_pos(WR, t))
                 np_r = [at[RH][j] + r[j] for j in range(3)]
                 tq = qmul(nq_r, rel_q)
@@ -521,6 +540,8 @@ def main():
         for node in order:
             put(node, "rotation", add("4f", rows[node], "VEC4"))
         put(hips, "translation", add("3f", hip_rows, "VEC3"))
+        if wr_rows:
+            put(WR, "rotation", add("4f", wr_rows, "VEC4"))
         if weapon_follow:
             put(WL, "rotation", add("4f", wl_rot, "VEC4"))
             put(WL, "translation", add("3f", wl_pos, "VEC3"))

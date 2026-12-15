@@ -92,6 +92,21 @@ for si, (label, path) in enumerate(sets):
             mk = scene.timeline_markers.new(c.replace("melee_", ""), frame=f)
         f += n + 1
     frame_end = max(frame_end, f)
+    # the sword: a stick from the weapon bone to the SwordTip marker (added by glb_trim.py)
+    tip_bone = next((b.name for b in arm.data.bones if b.name.startswith("SwordTip")), None)
+    tip_obj = next((o for o in objs if o.name.startswith("SwordTip")), None)
+    if tip_bone or tip_obj:
+        bpy.ops.mesh.primitive_cube_add(size=1.0)
+        sw = bpy.context.active_object; sw.name = "sword_" + label
+        for v in sw.data.vertices:      # 0.9 m long from its origin along -Y (Damped Track aims -Y), thin
+            v.co = (v.co.x * 0.012, (v.co.y - 0.5) * 0.9, v.co.z * 0.04)
+        c1 = sw.constraints.new("COPY_LOCATION"); c1.target = arm; c1.subtarget = "WeaponRight"
+        c2 = sw.constraints.new("DAMPED_TRACK"); c2.track_axis = "TRACK_NEGATIVE_Y"
+        if tip_bone: c2.target = arm; c2.subtarget = tip_bone
+        else: c2.target = tip_obj
+        mat = bpy.data.materials.get("sword") or bpy.data.materials.new("sword")
+        mat.diffuse_color = (0.9, 0.2, 0.1, 1.0); sw.data.materials.append(mat)
+    print("PREVIEW sword marker:", "bone" if tip_bone else ("object" if tip_obj else "MISSING"))
     top = next((o for o in objs if o.parent is None), arm)
     top.location.x += x
     cu = bpy.data.curves.new("label_" + label, "FONT"); cu.body = label; cu.size = 0.16; cu.align_x = "CENTER"
