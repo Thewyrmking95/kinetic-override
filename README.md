@@ -65,7 +65,7 @@ MyPack.VWalk.when: [ "time 20-6" ]
 | `chance N` | A fixed N percent of characters | No |
 | `crouching`, `sprinting` | V's stance | Yes |
 | `weapon`, `melee`, `ranged` | V holds a weapon (any, melee, ranged). Raised fists count as melee. | Yes |
-| `weapon <type>` | V holds that weapon type, named as the game does without the prefix: `handgun`, `revolver`, `rifle`, `shotgun`, `katana`, `knife`, `fists`, `mantisblades`, ... | No |
+| `weapon <type>` | V holds that weapon type, named as the game does without the prefix. Seen in game: `fists`, `handgun`, `revolver`, `rifle` (assault rifles), `precisionrifle`, `shotgun`, `shotgundual`, `submachinegun`, `katana`, `knife`, `machete`, `onehandedclub`, `twohandedclub`. | Yes |
 | `vehicle` | V is in a vehicle | Yes |
 | `swimming` | V is in water | No |
 | `not ...` | Inverts any condition above | Yes |
