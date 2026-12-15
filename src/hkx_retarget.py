@@ -113,6 +113,7 @@ def main():
     fix_arms = not keep_arms and "arms=copy" not in sys.argv[5:]
     # hands=two puts the left hand on the sword, as the game's own clip has it (needs the fixed arms)
     two_hands = "hands=two" in sys.argv[5:] and fix_arms
+    hinge_knees = "knees=copy" not in sys.argv[5:]   # knees=copy = the old one-to-one knee
     # where the sword is out of the left arm's reach, the weapon bone of the left hand covers the rest
     weapon_follow = weapon_follow or two_hands
     clip_map = json.load(open(map_path, encoding="utf-8"))["clips"]
@@ -578,6 +579,26 @@ def main():
                 if ch["target"].get("node") == node and ch["target"].get("path") == path:
                     ch["sampler"] = si; return
             a["channels"].append({"sampler": si, "target": {"node": node, "path": path}})
+        # knees: in the game's own clips the lower leg only ever turns about its local Y axis (a hinge).
+        # Keep that part of the converted rotation and hand the small rest to the foot, which so keeps
+        # its direction in the world.
+        if hinge_knees:
+            worst = 0.0
+            for side in ("Left", "Right"):
+                kn, ft = names.get(side + "Leg"), names.get(side + "Foot")
+                if kn not in rows or ft not in rows:
+                    continue
+                rest_k = nodes[kn].get("rotation", ID)
+                for i, q in enumerate(rows[kn]):
+                    r = qmul(qconj(rest_k), list(q))
+                    l = math.sqrt(r[1] * r[1] + r[3] * r[3])
+                    if l < 1e-6:
+                        continue
+                    worst = max(worst, math.degrees(2 * math.asin(min(1.0, math.sqrt(r[0] * r[0] + r[2] * r[2])))))
+                    q2 = qmul(rest_k, [0.0, r[1] / l, 0.0, r[3] / l])
+                    rows[ft][i] = tuple(qmul(qconj(q2), qmul(list(q), list(rows[ft][i]))))
+                    rows[kn][i] = tuple(q2)
+            report.append("knees made hinges (the most taken off a knee: %.1f deg)" % worst)
         for node in order:
             put(node, "rotation", add("4f", rows[node], "VEC4"))
         put(hips, "translation", add("3f", hip_rows, "VEC3"))
