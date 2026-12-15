@@ -399,6 +399,19 @@ function gang.draw()
         end
         say(string.format('Made %d spawned NPCs friendly to V.', done))
     end
+    -- The tick only acts when an NPC spawns; this undoes calm on the ones already there.
+    ImGui.SameLine()
+    if ImGui.Button('Make them hostile to V') then
+        local done = 0
+        for _, id in ipairs(spawned) do
+            if pcall(function()
+                local agent = Game.FindEntityByID(id):GetAttitudeAgent()
+                agent:SetAttitudeGroup(CName.new('hostile'))
+                agent:SetAttitudeTowards(Game.GetPlayer():GetAttitudeAgent(), EAIAttitude.AIA_Hostile)
+            end) then done = done + 1 end
+        end
+        say(string.format('Made %d spawned NPCs hostile to V.', done))
+    end
 end
 
 local function checkPending()
