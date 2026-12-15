@@ -81,6 +81,35 @@ A working sample pack is in `probes\archivexl` (`KineticOverrideProbe.xl` and `.
 Interactions keep working: an NPC using a vending machine played the machine's own
 animation over a pack's walk and idle set (seen in game once, not tested further).
 
+### Target groups
+
+ArchiveXL needs every target entity by its exact path, and with Phantom Liberty most
+characters have a base copy and an `ep1` copy. To avoid listing them by hand, write the
+`.xl` as a source file with group names and let the pack tool expand it:
+
+```yaml
+animations:
+  - entity:
+      - group:citizen_wa
+      - group:crowd_wa
+    set: my_pack\anims\walk.anims
+    priority: 60
+    vars: [MyPack_Walk]
+```
+
+```
+.\packtool\Expand-Pack.ps1 -In MyPack.xl.src -Out MyPack.xl
+.\packtool\Expand-Pack.ps1 -List
+```
+
+A group is `<category>_<body>`. Categories: `citizen`, `crowd` (the light crowd
+entities), `gang`, `corpo`, `service`, `npc` (all five together) and `player`. Bodies
+follow the game's entity names: `wa` and `ma` are the average female and male bodies,
+`mb` the big male body, and so on. An animation only fits the body it was made for, so
+there is no group that mixes bodies. The lists are plain text in `packtool\groups` and
+were built from the 2.51 game files with `src\make_groups.ps1`. Named characters and
+quest-only entities are in no group: list those by path.
+
 ### Packs for V
 
 Tested on 2.51 with a female V: a set gated by a switch, turned on by a `time` rule.

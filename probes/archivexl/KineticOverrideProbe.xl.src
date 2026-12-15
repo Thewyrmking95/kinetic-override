@@ -2,20 +2,22 @@
 # Adds animation sets to character entities at load time. No edited game files.
 # Lower priority number wins (the game's own walk sets sit at 128 and 200).
 # With Phantom Liberty, street crowds use the ep1 copies, so both copies are listed.
+# This is a SOURCE file: "- group:name" lines are expanded into entity paths by
+# packtool\Expand-Pack.ps1, which writes the .xl that ArchiveXL reads.
 # Each set is gated by a switch (vars). WHEN a switch is on is described in
 # part 2, KineticOverrideProbe.yaml.
 animations:
   # KO_Probe: arm out + bent chest. Rule: V closer than 4 m.
+  # Targets two groups: every female citizen and every female light-crowd entity.
+  # Priority 59 so it wins over the other sample sets at 60 on the same characters.
   - entity:
-      - base\characters\entities\citizen\citizen__junkie_wa.ent
-      - ep1\characters\entities\citizen\citizen__ep1_junkie_wa.ent
-      - base\characters\entities\citizen\citizen__homeless_wa.ent
-      - ep1\characters\entities\citizen\citizen__ep1_homeless_wa.ent
+      - group:citizen_wa
+      - group:crowd_wa
     set: kinetic_override\probe\wa_arm_bend.anims
-    priority: 60
+    priority: 59
     vars: [KO_Probe]
 
-  # KO_Night: arm out. Rule: between 20:00 and 06:00.
+  # KO_Night: arm out. Rule: see the .yaml (currently a 50 percent chance).
   - entity:
       - base\characters\entities\citizen\citizen__creole_wa.ent
       - ep1\characters\entities\citizen\citizen__ep1_creole_wa.ent
@@ -23,14 +25,11 @@ animations:
     priority: 60
     vars: [KO_Night]
 
-  # V (female body). Rule: night only, target player (see the .yaml).
+  # V (female body), through the player_wa group. Rule: target player (see the .yaml).
   # KO_VProbe: copy of player_locomotion with the whole rig raised 35 cm.
   # V's rig is driven by control joints, so the test edit moves the whole rig.
   - entity:
-      - base\characters\entities\player\player_wa_fpp.ent
-      - base\characters\entities\player\player_wa_tpp.ent
-      - ep1\characters\entities\player\player_wa_fpp_ep1.ent
-      - ep1\characters\entities\player\player_wa_tpp_ep1.ent
+      - group:player_wa
     set: kinetic_override\probe\v_wa_float.anims
     priority: 60
     vars: [KO_VProbe]

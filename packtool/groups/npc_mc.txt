@@ -1,0 +1,6 @@
+base\characters\entities\citizen\citizen__children_mc.ent
+base\characters\entities\service\service__vendor_mc.ent
+ep1\characters\entities\citizen\citizen__ep1_children_mc.ent
+ep1\characters\entities\citizen\citizen__ep1_combat_zone_stacks_mc.ent
+ep1\characters\entities\service\service__ep1_service_point_mc.ent
+ep1\characters\entities\service\service__ep1_vendor_mc.ent

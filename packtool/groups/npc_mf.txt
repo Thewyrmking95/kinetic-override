@@ -1,0 +1,4 @@
+base\characters\entities\citizen\citizen__obese_mf.ent
+ep1\characters\entities\citizen\citizen__ep1_combat_zone_obese_mf.ent
+ep1\characters\entities\citizen\citizen__ep1_combat_zone_obese_pacific_mf.ent
+ep1\characters\entities\citizen\citizen__ep1_obese_mf.ent

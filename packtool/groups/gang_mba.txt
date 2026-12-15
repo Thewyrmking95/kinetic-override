@@ -1,0 +1,2 @@
+base\characters\entities\gang\gang__animals_mba.ent
+ep1\characters\entities\gang\gang__ep1_animals_mba.ent

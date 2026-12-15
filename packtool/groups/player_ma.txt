@@ -1,0 +1,4 @@
+base\characters\entities\player\player_ma_fpp.ent
+base\characters\entities\player\player_ma_tpp.ent
+ep1\characters\entities\player\player_ma_fpp_ep1.ent
+ep1\characters\entities\player\player_ma_tpp_ep1.ent

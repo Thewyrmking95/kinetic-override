@@ -1,0 +1,16 @@
+base\characters\entities\light_crowd\crowd__city_corpoplaza_wa.ent
+base\characters\entities\light_crowd\crowd__city_downtown_wa.ent
+base\characters\entities\light_crowd\crowd__heywood_glen_wa.ent
+base\characters\entities\light_crowd\crowd__heywood_vistadelrey_wa.ent
+base\characters\entities\light_crowd\crowd__heywood_wellsprings_wa.ent
+base\characters\entities\light_crowd\crowd__pacifica_coastview_wa.ent
+base\characters\entities\light_crowd\crowd__parade_wa.ent
+base\characters\entities\light_crowd\crowd__samurai_fan_wa.ent
+base\characters\entities\light_crowd\crowd__santodomingo_arroyo_wa.ent
+base\characters\entities\light_crowd\crowd__santodomingo_rancho_wa.ent
+base\characters\entities\light_crowd\crowd__watson_kabuki_wa.ent
+base\characters\entities\light_crowd\crowd__watson_littlechina_wa.ent
+base\characters\entities\light_crowd\crowd__watson_northside_wa.ent
+base\characters\entities\light_crowd\crowd__westbrook_charterhill_wa.ent
+base\characters\entities\light_crowd\crowd__westbrook_japantown_wa.ent
+base\characters\entities\light_crowd\crowd__westbrook_northoaks_wa.ent

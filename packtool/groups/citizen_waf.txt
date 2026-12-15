@@ -1,0 +1,3 @@
+base\characters\entities\citizen\citizen__chubby_waf.ent
+ep1\characters\entities\citizen\citizen__ep1_chubby_waf.ent
+ep1\characters\entities\citizen\citizen__ep1_combat_zone_obese_waf.ent

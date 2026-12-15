@@ -1,0 +1,6 @@
+base\characters\entities\corpo\corpo__arasaka_mah.ent
+base\characters\entities\corpo\corpo__kangtao_mah.ent
+base\characters\entities\corpo\corpo__militech_mah.ent
+ep1\characters\entities\corpo\corpo__ep1_arasaka_mah.ent
+ep1\characters\entities\corpo\corpo__ep1_kangtao_mah.ent
+ep1\characters\entities\corpo\corpo__ep1_militech_mah.ent

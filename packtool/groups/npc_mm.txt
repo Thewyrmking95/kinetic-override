@@ -1,0 +1,4 @@
+base\characters\entities\corpo\corpo__arasaka_mm.ent
+base\characters\entities\gang\gang__animals_mm.ent
+ep1\characters\entities\corpo\corpo__ep1_arasaka_mm.ent
+ep1\characters\entities\gang\gang__ep1_animals_mm.ent

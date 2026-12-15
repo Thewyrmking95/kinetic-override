@@ -1,0 +1,5 @@
+base\characters\entities\service\service__ripperdoc_mb.ent
+base\characters\entities\service\service__vendor_mb.ent
+ep1\characters\entities\service\service__ep1_ripperdoc_mb.ent
+ep1\characters\entities\service\service__ep1_service_point_additional_mb.ent
+ep1\characters\entities\service\service__ep1_vendor_mb.ent

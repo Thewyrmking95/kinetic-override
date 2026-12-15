@@ -20,7 +20,8 @@ Copy-Item "$root\probes\vbuild\archive\oar_probe\anims\pwa_probe_float.anims" "$
 $am = "$mod\archive\pc\mod"; $cet = "$mod\bin\x64\plugins\cyber_engine_tweaks\mods\oar_probe"
 New-Item -ItemType Directory -Force $am, $cet | Out-Null
 Copy-Item "$b\out\archive.archive" "$am\KineticOverrideProbe.archive" -Force
-Copy-Item "$root\probes\archivexl\KineticOverrideProbe.xl" "$am\KineticOverrideProbe.xl" -Force
+# expand target groups in the .xl source into the .xl that ArchiveXL reads
+& "$root\packtool\Expand-Pack.ps1" -In "$root\probes\archivexl\KineticOverrideProbe.xl.src" -Out "$am\KineticOverrideProbe.xl"
 Copy-Item "$root\probes\cet\oar_probe\init.lua" "$cet\init.lua" -Force
 # condition engine (redscript)
 New-Item -ItemType Directory -Force "$mod\r6\scripts" | Out-Null

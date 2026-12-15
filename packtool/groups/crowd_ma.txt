@@ -1,0 +1,16 @@
+base\characters\entities\light_crowd\crowd__city_corpoplaza_ma.ent
+base\characters\entities\light_crowd\crowd__city_downtown_ma.ent
+base\characters\entities\light_crowd\crowd__heywood_glen_ma.ent
+base\characters\entities\light_crowd\crowd__heywood_vistadelrey_ma.ent
+base\characters\entities\light_crowd\crowd__heywood_wellsprings_ma.ent
+base\characters\entities\light_crowd\crowd__pacifica_coastview_ma.ent
+base\characters\entities\light_crowd\crowd__parade_ma.ent
+base\characters\entities\light_crowd\crowd__samurai_fan_ma.ent
+base\characters\entities\light_crowd\crowd__santodomingo_arroyo_ma.ent
+base\characters\entities\light_crowd\crowd__santodomingo_rancho_ma.ent
+base\characters\entities\light_crowd\crowd__watson_kabuki_ma.ent
+base\characters\entities\light_crowd\crowd__watson_littlechina_ma.ent
+base\characters\entities\light_crowd\crowd__watson_northside_ma.ent
+base\characters\entities\light_crowd\crowd__westbrook_charterhill_ma.ent
+base\characters\entities\light_crowd\crowd__westbrook_japantown_ma.ent
+base\characters\entities\light_crowd\crowd__westbrook_northoaks_ma.ent

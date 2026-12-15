@@ -1,0 +1,13 @@
+base\characters\entities\corpo\corpo__arasaka_wa.ent
+base\characters\entities\corpo\corpo__generic_wa.ent
+base\characters\entities\corpo\corpo__max_tac_wa.ent
+base\characters\entities\corpo\corpo__militech_wa.ent
+base\characters\entities\corpo\corpo__ncpd_wa.ent
+base\characters\entities\corpo\corpo_civilianguard_wa.ent
+ep1\characters\entities\corpo\corpo__black_ops_wa.ent
+ep1\characters\entities\corpo\corpo__ep1_arasaka_wa.ent
+ep1\characters\entities\corpo\corpo__ep1_civilianguard_wa.ent
+ep1\characters\entities\corpo\corpo__ep1_generic_wa.ent
+ep1\characters\entities\corpo\corpo__ep1_max_tac_wa.ent
+ep1\characters\entities\corpo\corpo__ep1_militech_wa.ent
+ep1\characters\entities\corpo\corpo__ep1_ncpd_wa.ent
