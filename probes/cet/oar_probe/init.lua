@@ -476,6 +476,17 @@ gang.stage = {
         { 'combo close', { 'melee_combo_close_01_p1', 'melee_combo_close_01_p2', 'melee_combo_close_01_p3' }, { 0.60, 0.77, 0.63 } },
     },
     later = {},
+    -- lengths of the game's clips: when a clip has run its length the NPC is sent back to the idle, so a
+    -- clip never loops (a loop snaps from its last pose to its first, and motion blur smears the limbs)
+    lens = {
+        melee_combo_01_p1 = 0.53, melee_combo_01_p2 = 0.60, melee_combo_01_p3 = 0.57,
+        melee_combo_02_p1 = 0.57, melee_combo_02_p2 = 0.70, melee_combo_02_p3 = 0.97,
+        melee_combo_close_01_p1 = 0.60, melee_combo_close_01_p2 = 0.77, melee_combo_close_01_p3 = 0.63,
+        melee_combo_infinite_attack_01 = 0.73, melee_combo_infinite_attack_02 = 1.30, melee_combo_infinite_attack_03 = 1.43,
+        melee_combo_01_p1_from_idle = 0.80, melee_combo_02_p1_from_idle = 0.90,
+    },
+    idle = 'idle_combat',
+    instant = false,
     clips = {
         'melee_combo_01_p1', 'melee_combo_01_p2', 'melee_combo_01_p3',
         'melee_combo_02_p1', 'melee_combo_02_p2', 'melee_combo_02_p3',
@@ -554,12 +565,12 @@ function gang.stageTick()
         if os.clock() >= l.at then
             table.remove(gang.stage.later, i)
             pcall(function()
-                ws:SendJumpToAnimEnt(l.ent, CName.new(l.clips[l.n]), true)
-                print(string.format('[OARProbe] STAGE %s chain part %d: %s', l.set, l.n, l.clips[l.n]))
+                ws:SendJumpToAnimEnt(l.ent, CName.new(l.clips[l.n]), gang.stage.instant)
+                print(string.format('[OARProbe] STAGE %s part %d: %s (instant %s)', l.set, l.n, l.clips[l.n], tostring(gang.stage.instant)))
             end)
             if l.clips[l.n + 1] then
-                table.insert(gang.stage.later, { ent = l.ent, set = l.set, clips = l.clips, lens = l.lens, n = l.n + 1,
-                    at = os.clock() + (l.lens[l.n] or 0.6) - 0.03 })
+                table.insert(gang.stage.later, { ent = l.ent, set = l.set, clips = l.clips, n = l.n + 1,
+                    at = os.clock() + (gang.stage.lens[l.clips[l.n]] or 0.6) - 0.03 })
             end
         end
     end
@@ -580,14 +591,16 @@ function gang.stageTick()
                 j.started = true
                 j.tries = 0
             elseif ws:IsActorInWorkspot(j.ent) then
-                ws:SendJumpToAnimEnt(j.ent, CName.new(j.clip), true)
+                ws:SendJumpToAnimEnt(j.ent, CName.new(j.clip), gang.stage.instant)
                 local now = j.ent:GetWorldPosition()
                 local far = math.sqrt((now.x - j.pos.x) ^ 2 + (now.y - j.pos.y) ^ 2 + (now.z - j.pos.z) ^ 2)
                 print(string.format('[OARProbe] STAGE %s jump to %s after %d ticks, NPC moved %.1f m', j.set, j.clip, j.tries, far))
-                if j.chain then
-                    table.insert(gang.stage.later, { ent = j.ent, set = j.set, clips = j.chain[2], lens = j.chain[3], n = 2,
-                        at = os.clock() + (j.chain[3][1] or 0.6) - 0.03 })
-                end
+                -- the rest of the combo (if any), then back to the idle
+                local seq = {}
+                for _, c in ipairs(j.chain and j.chain[2] or { j.clip }) do table.insert(seq, c) end
+                table.insert(seq, gang.stage.idle)
+                table.insert(gang.stage.later, { ent = j.ent, set = j.set, clips = seq, n = 2,
+                    at = os.clock() + (gang.stage.lens[j.clip] or 0.6) - 0.03 })
                 done = true
             end
         end)
@@ -605,6 +618,8 @@ end
 function gang.stageDraw()
     ImGui.Text('Play one clip (spawn a Tyger katana man with Calm mode ticked first):')
     if ImGui.Button('Stop the clip') then gang.stageStop() end
+    ImGui.SameLine()
+    gang.stage.instant = ImGui.Checkbox('Snap (no blend)', gang.stage.instant)
     ImGui.Text('New = fixed build, Old = first build, Arms = game arms on converted body')
     for c, combo in ipairs(gang.stage.combos) do
         for s, set in ipairs(gang.stage.sets) do
