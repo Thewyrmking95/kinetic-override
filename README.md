@@ -11,6 +11,19 @@ without anyone editing game files or overwriting each other.
 files and an archive adds an animation set to chosen characters and plays it only while
 its conditions hold. Tested in game on 2.51 with NPCs and with a female V.
 
+## Installing
+
+Kinetic Override itself is two small files, and does nothing until a pack is installed:
+
+```
+r6\scripts\KineticOverride\KineticOverride.reds   the condition engine
+r6\tweaks\KineticOverride\KineticOverride.yaml    settings
+```
+
+Copy the `r6` folder from `mod\` (or from the release zip) into the game folder, or
+install it as one mod in a mod manager. It needs RED4ext, ArchiveXL, TweakXL and
+redscript. A pack is a separate mod that needs Kinetic Override.
+
 ## How a pack works (Milestone 2, December 2026)
 
 A pack ships no edited game files and no code:
@@ -76,7 +89,9 @@ MyPack.VWalk.when: [ "time 20-6" ]
 means the engine's debug readout showed the right value in game, but no rule has been
 driven by it yet.
 
-A working sample pack is in `probes\archivexl` (`KineticOverrideProbe.xl` and `.yaml`).
+A working sample pack is in `examples\sample-pack` (`KineticOverrideProbe.xl.src` and
+`.yaml`). Its animation sets are test poses built from game files, so they are not in
+the repository; `src\build_xl_probe.ps1` rebuilds them.
 
 Interactions keep working: an NPC using a vending machine played the machine's own
 animation over a pack's walk and idle set (seen in game once, not tested further).
@@ -144,7 +159,7 @@ reason `LoadingScreen` or `MainMenu` is held (`GameInstance.IsSavingLocked`), th
 character attaches, before it flips anything on that character. With the defaults below
 three loads out of three were clean.
 
-Settings for debugging, all optional, set in any `.yaml` in `r6\tweaks`:
+Settings, in `r6\tweaks\KineticOverride\KineticOverride.yaml`:
 
 | Flat | Default | Meaning |
 | --- | --- | --- |
@@ -179,14 +194,17 @@ Things that cost time, so nobody repeats them:
 - Test the conditions marked "No" above, and add more (location, faction).
 - A per-character "ready" signal from the game, to replace the fixed waits after loading.
 - Rules for which clips a set must contain and how sets blend.
-- Target groups, so a pack does not have to list every entity file by hand.
+- An example pack with a real animation instead of test poses.
 
 ## Repository layout
 
 | Path | What it is |
 | --- | --- |
 | `mod\r6\scripts\KineticOverride\` | The condition engine (redscript). |
-| `probes\archivexl\` | Sample pack: `.xl` (sets and switches) and `.yaml` (rules). |
+| `mod\r6\tweaks\KineticOverride\` | The engine's settings file. |
+| `examples\sample-pack\` | Sample pack: `.xl.src` (sets, switches, target groups) and `.yaml` (rules). |
+| `packtool\` | `Expand-Pack.ps1` and the group lists, for pack authors. |
+| `src\build_release.ps1` | Builds the release zips into `dist\`. |
 | `src\*.py` | Helpers that inspect and patch `.ent` JSON and edit `.anims.glb` clips for visible test poses. |
 | `src\build_*.ps1` | Build scripts for each probe version. They are a record of the experiments, not a product. |
 | `src\wkhost\` | Small C# host around WolvenKit's libraries that imports edited `.anims.glb` files. |

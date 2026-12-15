@@ -339,6 +339,10 @@ public class KineticOverrideSystem extends ScriptableSystem {
   // V's state as the last tick saw it, for the status line.
   private let playerState: String;
 
+  public static func Version() -> String {
+    return "0.1.0";
+  }
+
   public static func Get(game: GameInstance) -> ref<KineticOverrideSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"KineticOverride.KineticOverrideSystem") as KineticOverrideSystem;
   }
@@ -393,7 +397,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
 
   // For the CET probe window and the log.
   public func Describe() -> String {
-    return IntToString(ArraySize(this.rules)) + " rules, " + IntToString(ArraySize(this.switches)) + " switches, "
+    return "v" + KineticOverrideSystem.Version() + ", " + IntToString(ArraySize(this.rules)) + " rules, " + IntToString(ArraySize(this.switches)) + " switches, "
       + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " tracked, " + IntToString(this.calls) + " switch flips" + (this.dryRun ? " (dry run: none applied)" : "")
       + (this.worldReady ? ", world ready" : ", world NOT ready") + ", loading seen for " + IntToString(this.loadingTicks) + " ticks"
       + ", V:" + this.playerState;

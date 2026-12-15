@@ -1,0 +1,10 @@
+# Kinetic Override settings. The values below are the defaults.
+#
+# Switches are never flipped while the game is loading. After the loading screen ends
+# the engine waits startDelay seconds, and after a character appears it waits
+# characterDelay seconds, before it flips anything on that character.
+KineticOverride.startDelay: 3.0
+KineticOverride.characterDelay: 2.0
+
+# true: rules are checked and counted but no switch is ever flipped (for crash hunting).
+KineticOverride.dryRun: false

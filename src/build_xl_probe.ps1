@@ -1,5 +1,5 @@
 # Milestone 2, step 1: ArchiveXL probe. The archive holds ONLY animation sets at new
-# paths; probes\archivexl\KineticOverrideProbe.xl tells ArchiveXL which entities get them.
+# paths; examples\sample-pack\KineticOverrideProbe.xl.src tells ArchiveXL which entities get them.
 # Needs the edited probe sets from build_probe.ps1 (probes\build\archive\oar_probe\anims).
 # Installs into the MO2 mod folder given by $mod.
 $ErrorActionPreference = 'Stop'
@@ -21,12 +21,13 @@ $am = "$mod\archive\pc\mod"; $cet = "$mod\bin\x64\plugins\cyber_engine_tweaks\mo
 New-Item -ItemType Directory -Force $am, $cet | Out-Null
 Copy-Item "$b\out\archive.archive" "$am\KineticOverrideProbe.archive" -Force
 # expand target groups in the .xl source into the .xl that ArchiveXL reads
-& "$root\packtool\Expand-Pack.ps1" -In "$root\probes\archivexl\KineticOverrideProbe.xl.src" -Out "$am\KineticOverrideProbe.xl"
+& "$root\packtool\Expand-Pack.ps1" -In "$root\examples\sample-pack\KineticOverrideProbe.xl.src" -Out "$am\KineticOverrideProbe.xl"
 Copy-Item "$root\probes\cet\oar_probe\init.lua" "$cet\init.lua" -Force
 # condition engine (redscript)
 New-Item -ItemType Directory -Force "$mod\r6\scripts" | Out-Null
 Copy-Item "$root\mod\r6\scripts\KineticOverride" "$mod\r6\scripts\" -Recurse -Force
 # rules (TweakXL)
 New-Item -ItemType Directory -Force "$mod\r6\tweaks\KineticOverride" | Out-Null
-Copy-Item "$root\probes\archivexl\KineticOverrideProbe.yaml" "$mod\r6\tweaks\KineticOverride\KineticOverrideProbe.yaml" -Force
+Copy-Item "$root\mod\r6\tweaks\KineticOverride\KineticOverride.yaml" "$mod\r6\tweaks\KineticOverride\KineticOverride.yaml" -Force
+Copy-Item "$root\examples\sample-pack\KineticOverrideProbe.yaml" "$mod\r6\tweaks\KineticOverride\KineticOverrideProbe.yaml" -Force
 Get-ChildItem $mod -Recurse -File | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.FullName.Substring($mod.Length + 1) }

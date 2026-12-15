@@ -28,17 +28,9 @@ KineticOverrideProbe.Ring.when: [ "distance > 4", "distance < 10" ]
 #    Conditions about V's own state: "crouching", "sprinting", "weapon" (any weapon
 #    in hand), "melee", "ranged", "vehicle", "swimming", and "combat".
 #    "weapon <type>" asks for one weapon type, named as the game does without the
-#    prefix: handgun, revolver, rifle, assaultrifle, shotgun, submachinegun,
+#    prefix: handgun, revolver, rifle (assault rifles), shotgun, submachinegun,
 #    sniperrifle, katana, knife, fists, mantisblades, ...
 #    Here: on while V has fists up and is standing.
 KineticOverrideProbe.VArmed.switch: n"KO_VProbe"
 KineticOverrideProbe.VArmed.target: n"player"
 KineticOverrideProbe.VArmed.when: [ "weapon fists", "not crouching" ]
-
-# Debug settings for crash hunting.
-# dryRun true: rules are checked but no switch is flipped.
-KineticOverride.dryRun: false
-# Safety margins in seconds on top of the ready flag (these are also the defaults):
-# startDelay after the loading screen ends, characterDelay after a character appears.
-KineticOverride.startDelay: 3.0
-KineticOverride.characterDelay: 2.0
