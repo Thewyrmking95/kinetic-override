@@ -1,6 +1,6 @@
 """Carry Skyrim SE clips (.hkx, decoded by hkx_spline.py) onto clips of a WolvenKit .anims.glb.
 
-usage: hkx_retarget.py in.glb out.glb skeleton.hkx map.json
+usage: hkx_retarget.py in.glb out.glb skeleton.hkx map.json [stamp=1.02]
 map.json: { "clips": { "melee_combo_01_p1": "D:/path/MCO_Attack1.hkx", ... } }
 
 Each named clip of the glb keeps its length (so the game's attack timing still fits) and
@@ -100,6 +100,8 @@ for cs, ss in (("Left", "L"), ("Right", "R")):
 
 def main():
     src, dst, skel_path, map_path = sys.argv[1:5]
+    # stamp=1.02 stretches the converted clips a little, so their lengths name this set in the animation log
+    stamp = next((float(x[6:]) for x in sys.argv[5:] if x.startswith("stamp=")), 1.0)
     clip_map = json.load(open(map_path, encoding="utf-8"))["clips"]
     js, binc = load(src)
     binc = bytearray(binc)
@@ -247,7 +249,7 @@ def main():
                 report.append("t%d hand right/fwd/up cp (%.2f %.2f %.2f) skyrim (%.2f %.2f %.2f)" % (
                     k, sum(h[j] * right[j] for j in range(3)), sum(h[j] * fwd[j] for j in range(3)), sum(h[j] * up[j] for j in range(3)),
                     scale * sum(sh[j] * right[j] for j in range(3)), scale * sum(sh[j] * fwd[j] for j in range(3)), scale * sum(sh[j] * up[j] for j in range(3))))
-        t_acc = add("f", [[dur * k / (n - 1)] for k in range(n)], "SCALAR")
+        t_acc = add("f", [[dur * stamp * k / (n - 1)] for k in range(n)], "SCALAR")
         def put(node, path, out_acc):
             a["samplers"].append({"input": t_acc, "output": out_acc, "interpolation": "LINEAR"})
             si = len(a["samplers"]) - 1

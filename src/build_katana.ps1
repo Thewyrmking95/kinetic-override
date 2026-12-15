@@ -24,7 +24,7 @@ $env:MeshExportArgs__withMaterials = 'false'
 & "$wk\WolvenKit.CLI.exe" export "$b\src" -o "$b\export" -gp $game 2>&1 | Select-String 'Error'
 $glb = (Get-ChildItem "$b\export" -Recurse -Filter 'ma_corpo_katana_action_combat.anims.glb').FullName
 Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_katana_test_action.anims"
-python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json"
+python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json" stamp=1.02
 
 cmd /c "`"$wk\OarWkHost.exe`" `"$game`" `"$b\raw`" `"$b\archive`" Anims 2>&1" | Select-String 'Error|Imported'
 & "$wk\WolvenKit.CLI.exe" pack "$b\archive" -o "$b\out" 2>&1 | Select-String 'Error|Finished'
