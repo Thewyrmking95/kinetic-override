@@ -32,12 +32,17 @@ Copy-Item "$root\examples\night-city-moods\NightCityMoods.yaml" "$pack\r6\tweaks
 $cet = "$mods\Kinetic Override - Test Window (dev)\bin\x64\plugins\cyber_engine_tweaks\mods\oar_probe"
 New-Item -ItemType Directory -Force $cet | Out-Null
 Copy-Item "$root\probes\cet\oar_probe\init.lua" "$cet\init.lua" -Force
-$indexDirs = @("$root\work\loco_json", "$root\work\combat_json") | Where-Object { Test-Path $_ }
+$indexDirs = @("$root\work\loco_json", "$root\work\combat_json", "$root\work\action_json") | Where-Object { Test-Path $_ }
 if ($indexDirs) { python "$root\src\make_clip_index.py" "$cet\clipindex.lua" @indexDirs }
 # dev only: the Combat Wounds example rides along in the test window mod
 $devTweaks = "$mods\Kinetic Override - Test Window (dev)\r6\tweaks\KineticOverride"
 New-Item -ItemType Directory -Force $devTweaks | Out-Null
 Copy-Item "$root\examples\combat-wounds\CombatWounds.yaml" "$devTweaks\CombatWounds.yaml" -Force
+# dev only: the Corpo Drill example (moveset swap) rides along too
+$devXl = "$mods\Kinetic Override - Test Window (dev)\archive\pc\mod"
+New-Item -ItemType Directory -Force $devXl | Out-Null
+& "$root\packtool\Expand-Pack.ps1" -In "$root\examples\corpo-drill\CorpoDrill.xl.src" -Out "$devXl\CorpoDrill.xl"
+Copy-Item "$root\examples\corpo-drill\CorpoDrill.yaml" "$devTweaks\CorpoDrill.yaml" -Force
 
 foreach ($m in $eng, $pack, "$mods\Kinetic Override - Test Window (dev)") {
     Get-ChildItem $m -Recurse -File | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.FullName.Substring($mods.Length + 1) }

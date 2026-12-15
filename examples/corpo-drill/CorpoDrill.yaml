@@ -1,0 +1,11 @@
+# Corpo Drill: TEST / EXAMPLE pack for Kinetic Override, part 2 of 2 (TweakXL, goes in r6\tweaks).
+#
+# One rule: the corpo rifle set from CorpoDrill.xl is used while the fighter has an
+# assault rifle drawn. In a rule for NPCs, "weapon rifle" reads the NPC's own weapon.
+KineticOverride.rules:
+  $type: array:String
+  $value:
+    - !append-once CorpoDrill.Rifle
+
+CorpoDrill.Rifle.switch: n"KO_CorpoDrill"
+CorpoDrill.Rifle.when: [ "weapon rifle" ]

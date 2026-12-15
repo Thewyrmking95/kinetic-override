@@ -377,10 +377,12 @@ end
 
 function gang.fight()
     gang.teams = { {}, {} }
-    gang.spawn('Tyger Claws man', gang.list[1], 8.0, -5.0, 1)
-    gang.spawn('Tyger Claws man', gang.list[1], 8.0, -6.5, 1)
-    gang.spawn('Maelstrom man', gang.list[2], 8.0, 5.0, 2)
-    gang.spawn('Maelstrom man', gang.list[2], 8.0, 6.5, 2)
+    -- Kept close to V's line of sight: at 5 m and more to the side, one team landed
+    -- inside a building. Tygers near, Maelstrom further down the same line.
+    gang.spawn('Tyger Claws man', gang.list[1], 4.0, -1.5, 1)
+    gang.spawn('Tyger Claws man', gang.list[1], 4.0, 1.5, 1)
+    gang.spawn('Maelstrom man', gang.list[2], 12.0, -1.5, 2)
+    gang.spawn('Maelstrom man', gang.list[2], 12.0, 1.5, 2)
 end
 
 function gang.draw()
@@ -446,7 +448,8 @@ end
 -- but GetAnimationDuration(name) answers for the clip the character would get under
 -- that name. If the answer changes when a switch flips, the length tells which set
 -- is supplying each clip right now (drunk walk_0 is 7.17 s, the normal one 3.10 s).
-local clipNames = { 'idle_stand', 'walk_0', 'idle_to_walk_0', 'walk_to_idle_0', 'walk_0_up_stairs', 'sprint_0' }
+-- The last two are weapon handling clips: they tell a fighter's action set apart.
+local clipNames = { 'idle_stand', 'walk_0', 'idle_to_walk_0', 'walk_to_idle_0', 'walk_0_up_stairs', 'sprint_0', 'ovr_equip', 'ovr_sprint' }
 local vClipNames = { 'fpp_idle_stand', 'fpp_walk_0', 'fpp_jog_0', 'fpp_sprint_0', 'fpp_crouch_idle' }
 local nClips, nClipsKey, vClips, vClipsKey = '', '', '', ''
 

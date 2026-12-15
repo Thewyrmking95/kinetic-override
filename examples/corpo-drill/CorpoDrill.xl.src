@@ -1,0 +1,22 @@
+# Corpo Drill: TEST / EXAMPLE pack for Kinetic Override, part 1 of 2 (ArchiveXL).
+#
+# A first moveset swap. Tyger Claws riflemen handle their rifle like corporate
+# soldiers: the game's own corpo rifle set stands in for the gang one. This pack
+# ships NO animation files.
+#
+# Why it can work: ma_gang_rifle_action_combat and ma_corpo_rifle_action_combat
+# use the same rig and share 26 of 27 clip names (aiming, recoil, reloads, equip,
+# grenade throws, melee), so one can replace the other clip for clip.
+#
+# Priority 125 sits just under the fighter's normal weapon sets (126 to 128), so
+# the more specific sets the game ranks higher, such as the wounded ones at 105,
+# still win. WHEN the switch is on is in CorpoDrill.yaml.
+#
+# Untested as a pack (December 2026).
+animations:
+  - entity:
+      - base\characters\entities\gang\gang__tyger_ma.ent
+      - ep1\characters\entities\gang\gang__ep1_tyger_ma.ent
+    set: base\animations\npc\gameplay\man_average\corpo\rifle\ma_corpo_rifle_action_combat.anims
+    priority: 125
+    vars: [KO_CorpoDrill]
