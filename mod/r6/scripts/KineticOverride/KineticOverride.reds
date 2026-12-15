@@ -183,6 +183,8 @@ public class KORule {
 public class KOTracked {
   public let npc: wref<ScriptedPuppet>;
   public let isPlayer: Bool;
+  // Sim time before which this character is left alone (it may still be loading).
+  public let readyAt: Float;
   // One entry per switch: what we last told the game.
   public let state: array<Bool>;
   // One entry per rule: fixed random number 0-99.
@@ -279,6 +281,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
     let entry = new KOTracked();
     entry.npc = npc;
     entry.isPlayer = isPlayer;
+    entry.readyAt = EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance())) + 3.0;
     let i = 0;
     while i < ArraySize(this.switches) {
       ArrayPush(entry.state, false);
@@ -291,6 +294,20 @@ public class KineticOverrideSystem extends ScriptableSystem {
     }
     ArrayPush(this.tracked, entry);
     this.Schedule();
+  }
+
+  // Called when a character leaves the world: never touch it again.
+  public func Unregister(npc: ref<ScriptedPuppet>) -> Void {
+    let i = ArraySize(this.tracked) - 1;
+    while i >= 0 {
+      if this.tracked[i].npc == npc {
+        ArrayErase(this.tracked, i);
+      }
+      i -= 1;
+    }
+    if this.trackedPlayer == npc {
+      this.trackedPlayer = null;
+    }
   }
 
   private func Schedule() -> Void {
@@ -317,6 +334,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
     }
     env.hour = GameTime.Hours(GameInstance.GetTimeSystem(env.game).GetGameTime());
     env.rain = GameInstance.GetWeatherSystem(env.game).GetRainIntensity() > 0.0;
+    let now = EngineTime.ToFloat(GameInstance.GetSimTime(env.game));
     let switchCount = ArraySize(this.switches);
     ArrayResize(this.scratch, switchCount);
     let i = ArraySize(this.tracked) - 1;
@@ -325,7 +343,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
       let npc: ref<ScriptedPuppet> = entry.npc;
       if !IsDefined(npc) {
         ArrayErase(this.tracked, i);
-      } else {
+      } else if now >= entry.readyAt && npc.IsAttached() {
         let distance = env.hasPlayer ? Vector4.Distance(npc.GetWorldPosition(), env.playerPos) : -1.0;
         let s = 0;
         while s < switchCount {
@@ -368,4 +386,13 @@ protected cb func OnGameAttached() -> Bool {
     }
   }
   return result;
+}
+
+@wrapMethod(ScriptedPuppet)
+protected cb func OnDetach() -> Bool {
+  let system = KineticOverrideSystem.Get(this.GetGame());
+  if IsDefined(system) {
+    system.Unregister(this);
+  }
+  return wrappedMethod();
 }
