@@ -29,7 +29,10 @@ $glb = (Get-ChildItem "$b\export" -Recurse -Filter 'ma_corpo_katana_action_comba
 #   (main)  two-handed conversion, clip times stretched 2 % (the stamp for the animation log)
 #   _old    ROUND TRIP: the game's own clips exported and imported again, nothing changed
 #   _arms   NO STAMP: the same conversion as main with the clip times left alone
-$variants = @{ '' = @('stamp=1.02', 'hands=two'); '_old' = $null; '_arms' = @('stamp=1.0', 'hands=two') }
+# RESULT 3:30 AM 12-15 (in game): only the stamped set stretched. Keys later than the clip's own end
+# make the game yank the left arm at every clip boundary. NEVER stretch clip times (no stamp).
+#   (main)  two-handed conversion     _old  round trip control     _arms  one-handed conversion (as in Skyrim)
+$variants = @{ '' = @('hands=two'); '_old' = $null; '_arms' = @('weapon=follow') }
 foreach ($v in $variants.Keys) {
     Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_katana_test_action$v.anims"
     if ($null -eq $variants[$v]) { Copy-Item $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb"; continue }

@@ -467,7 +467,7 @@ gang.stage = {
         -- name, device with one sequence per clip, device with one sequence per whole combo
         { 'New',  'kinetic_override\\stage\\ko_stage_ours.ent', 'kinetic_override\\stage\\ko_stage_ours_c.ent' },   -- arms rebuilt as the game builds them
         { 'RoundTrip', 'kinetic_override\\stage\\ko_stage_old.ent',  'kinetic_override\\stage\\ko_stage_old_c.ent' },    -- the game's clips exported and imported again, unchanged
-        { 'NoStamp', 'kinetic_override\\stage\\ko_stage_arms.ent', 'kinetic_override\\stage\\ko_stage_arms_c.ent' },   -- like New, clip times not stretched
+        { 'OneHand', 'kinetic_override\\stage\\ko_stage_arms.ent', 'kinetic_override\\stage\\ko_stage_arms_c.ent' },   -- left arm free as in Skyrim (New holds the sword in both hands)
         { 'Game', 'kinetic_override\\stage\\ko_stage_game.ent', 'kinetic_override\\stage\\ko_stage_game_c.ent' },
     },
     slow = false,   -- quarter speed, to read the poses
@@ -651,7 +651,7 @@ function gang.stageDraw()
         end
         print('[OARProbe] STAGE slow motion ' .. tostring(slow) .. ': ' .. how)
     end
-    ImGui.Text('New = conversion, RoundTrip = game clips re-imported unchanged, NoStamp = New without the 2 % time stretch')
+    ImGui.Text('New = two-handed conversion, OneHand = left arm free as in Skyrim, RoundTrip = game clips re-imported')
     for c, combo in ipairs(gang.stage.combos) do
         for s, set in ipairs(gang.stage.sets) do
             if ImGui.Button(set[1] .. '##sc' .. c .. '_' .. s) then gang.stagePlay(s, combo[2][1], combo) end
