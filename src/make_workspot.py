@@ -41,6 +41,21 @@ def main():
     next_id = 2
     items = []
     for clip in clips:
+        if "+" in clip:
+            # a+b+c: one sequence that plays the clips back to back, timed by the game itself, then
+            # rests in the idle (a jump to the first clip's name starts it)
+            parts = clip.split("+")
+            seq = copy.deepcopy(seq_template)
+            seq["id"]["id"] = next_id
+            seq["idleAnim"] = cname(idle)
+            seq["loopInfinitely"] = 0
+            seq["list"] = [{"HandleId": str(handle + 1 + i), "Data": {
+                "$type": "workAnimClip", "animName": cname(p), "blendOutTime": 0.1, "flags": 0,
+                "id": {"$type": "workWorkEntryId", "id": next_id + 1 + i}}} for i, p in enumerate(parts)]
+            items.append({"HandleId": str(handle), "Data": seq})
+            handle += 1 + len(parts)
+            next_id += 1 + len(parts)
+            continue
         seq = copy.deepcopy(seq_template)
         seq["id"]["id"] = next_id
         seq["idleAnim"] = cname(clip)

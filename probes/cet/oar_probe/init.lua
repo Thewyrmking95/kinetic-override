@@ -464,11 +464,13 @@ end
 -- its own, and entering it sent the NPC to the world's origin. Hence the device.
 gang.stage = {
     sets = {
-        { 'New',  'kinetic_override\\stage\\ko_stage_ours.ent' },   -- weapon bone of the left hand follows the sword
-        { 'Old',  'kinetic_override\\stage\\ko_stage_old.ent' },    -- the first conversion (arm stretched)
-        { 'Arms', 'kinetic_override\\stage\\ko_stage_arms.ent' },   -- converted body, arms as the game has them
-        { 'Game', 'kinetic_override\\stage\\ko_stage_game.ent' },
+        -- name, device with one sequence per clip, device with one sequence per whole combo
+        { 'New',  'kinetic_override\\stage\\ko_stage_ours.ent', 'kinetic_override\\stage\\ko_stage_ours_c.ent' },   -- arms rebuilt as the game builds them
+        { 'Old',  'kinetic_override\\stage\\ko_stage_old.ent',  'kinetic_override\\stage\\ko_stage_old_c.ent' },    -- the first conversion (arm bones copied, wrung skin)
+        { 'Arms', 'kinetic_override\\stage\\ko_stage_arms.ent', 'kinetic_override\\stage\\ko_stage_arms_c.ent' },   -- converted body, arms as the game has them
+        { 'Game', 'kinetic_override\\stage\\ko_stage_game.ent', 'kinetic_override\\stage\\ko_stage_game_c.ent' },
     },
+    slow = false,   -- quarter speed, to read the poses
     -- whole combos: the parts are sent one after another, each when the one before has run its length
     combos = {
         { 'combo 01', { 'melee_combo_01_p1', 'melee_combo_01_p2', 'melee_combo_01_p3' }, { 0.53, 0.60, 0.57 } },
@@ -516,14 +518,15 @@ function gang.stageDevice(ent, key, setIndex)
     local slot = key .. '/' .. setIndex
     if gang.stage.devices[slot] then return gang.stage.devices[slot] end
     local spec = DynamicEntitySpec.new()
-    spec.templatePath = ResRef.FromString(gang.stage.sets[setIndex][2])
+    local set = setIndex > 100 and gang.stage.sets[setIndex - 100] or gang.stage.sets[setIndex]
+    spec.templatePath = ResRef.FromString(setIndex > 100 and set[3] or set[2])
     spec.position = ent:GetWorldPosition()
     spec.orientation = ent:GetWorldOrientation()
     spec.persistState = false
     spec.persistSpawn = false
     local id = Game.GetDynamicEntitySystem():CreateEntity(spec)
     gang.stage.devices[slot] = id
-    print('[OARProbe] STAGE device asked for ' .. gang.stage.sets[setIndex][1])
+    print('[OARProbe] STAGE device asked for ' .. set[1] .. (setIndex > 100 and ' (whole combos)' or ''))
     return id
 end
 
@@ -537,8 +540,10 @@ function gang.stagePlay(setIndex, clip, chain)
             if not ent then return end
             local key = tostring(id.hash)
             gang.stageArm(ent, key)
-            local dev = gang.stageDevice(ent, key, setIndex)
-            table.insert(gang.stage.jobs, { ent = ent, key = key, dev = dev, setIndex = setIndex, set = s[1], clip = clip,
+            -- a whole combo runs in its own device, where the game itself moves from part to part
+            local devIndex = chain and setIndex + 100 or setIndex
+            local dev = gang.stageDevice(ent, key, devIndex)
+            table.insert(gang.stage.jobs, { ent = ent, key = key, dev = dev, setIndex = devIndex, set = s[1], clip = clip,
                 tries = 0, started = false, pos = ent:GetWorldPosition(), chain = chain })
             n = n + 1
         end)
@@ -596,11 +601,14 @@ function gang.stageTick()
                 local far = math.sqrt((now.x - j.pos.x) ^ 2 + (now.y - j.pos.y) ^ 2 + (now.z - j.pos.z) ^ 2)
                 print(string.format('[OARProbe] STAGE %s jump to %s after %d ticks, NPC moved %.1f m', j.set, j.clip, j.tries, far))
                 -- the rest of the combo (if any), then back to the idle
-                local seq = {}
-                for _, c in ipairs(j.chain and j.chain[2] or { j.clip }) do table.insert(seq, c) end
-                table.insert(seq, gang.stage.idle)
-                table.insert(gang.stage.later, { ent = j.ent, set = j.set, clips = seq, n = 2,
-                    at = os.clock() + (gang.stage.lens[j.clip] or 0.6) - 0.03 })
+                -- one timer only: back to the idle when the clip, or the whole combo, has had its time.
+                -- The parts of a combo follow each other inside the game, not from here.
+                local total = 0
+                for _, c in ipairs(j.chain and j.chain[2] or { j.clip }) do total = total + (gang.stage.lens[c] or 0.6) end
+                if j.chain then total = total + 0.6 else total = total - 0.03 end
+                if gang.stage.slow then total = total * 4 end
+                table.insert(gang.stage.later, { ent = j.ent, set = j.set, clips = { j.clip, gang.stage.idle }, n = 2,
+                    at = os.clock() + total })
                 done = true
             end
         end)
@@ -620,7 +628,14 @@ function gang.stageDraw()
     if ImGui.Button('Stop the clip') then gang.stageStop() end
     ImGui.SameLine()
     gang.stage.instant = ImGui.Checkbox('Snap (no blend)', gang.stage.instant)
-    ImGui.Text('New = fixed build, Old = first build, Arms = game arms on converted body')
+    ImGui.SameLine()
+    local slow = ImGui.Checkbox('Slow motion', gang.stage.slow)
+    if slow ~= gang.stage.slow then
+        gang.stage.slow = slow
+        local okSlow, errSlow = pcall(function() Game.SetTimeDilation(slow and 0.25 or 0) end)
+        print('[OARProbe] STAGE slow motion ' .. tostring(slow) .. ': ' .. (okSlow and 'ok' or tostring(errSlow)))
+    end
+    ImGui.Text('New = fixed arms, Old = first build, Arms = game arms on converted body')
     for c, combo in ipairs(gang.stage.combos) do
         for s, set in ipairs(gang.stage.sets) do
             if ImGui.Button(set[1] .. '##sc' .. c .. '_' .. s) then gang.stagePlay(s, combo[2][1], combo) end

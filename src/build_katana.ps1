@@ -43,6 +43,9 @@ foreach ($s in $stages.Keys) {
     # the idle is also a sequence of its own, so the window can send the NPC back to it after a clip
     python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_$s.workspot.json" $stages[$s] idle_combat @clips idle_combat
     python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_$s.ent.json" "kinetic_override\stage\ko_stage_$s.workspot"
+    # whole combos as one sequence each: the game moves from part to part itself, no timers from the window
+    python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_${s}_c.workspot.json" $stages[$s] idle_combat 'melee_combo_01_p1+melee_combo_01_p2+melee_combo_01_p3' 'melee_combo_02_p1+melee_combo_02_p2+melee_combo_02_p3' 'melee_combo_close_01_p1+melee_combo_close_01_p2+melee_combo_close_01_p3' idle_combat
+    python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_${s}_c.ent.json" "kinetic_override\stage\ko_stage_${s}_c.workspot"
 }
 Get-ChildItem "$ws\gen" -Filter *.json | ForEach-Object { & "$wk\WolvenKit.CLI.exe" convert deserialize $_.FullName -o "$b\archive\kinetic_override\stage" 2>&1 | Select-String 'rror' }
 & "$wk\WolvenKit.CLI.exe" pack "$b\archive" -o "$b\out" 2>&1 | Select-String 'Error|Finished'
