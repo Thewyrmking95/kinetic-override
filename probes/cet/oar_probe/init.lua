@@ -144,14 +144,18 @@ function gang.find(words, fallback)
         table.sort(recordNames)
         print('[OARProbe] character records read: ' .. #recordNames)
     end
+    -- second pass: melee fighters are often named ..._ma_rare or ..._ma_elite
+    for pass = 1, 2 do
     for _, name in ipairs(recordNames) do
         local low, all = name:lower(), true
         for _, w in ipairs(words) do if not low:find(w, 1, true) then all = false end end
         -- skip quest-only and special variants: plain street fighters behave most normally
         -- the name must END in _ma: a bare '_ma' also matches '_maelstrom' on a woman's record
-        if all and low:sub(-3) == '_ma' and not low:find('boss', 1, true) and not low:find('_q%d') and not low:find('sq%d') and not low:find('mq%d') then
+        local ending = low:sub(-3) == '_ma' or (pass == 2 and (low:sub(-8) == '_ma_rare' or low:sub(-9) == '_ma_elite'))
+        if all and ending and not low:find('boss', 1, true) and not low:find('_q%d') and not low:find('sq%d') and not low:find('mq%d') then
             return name
         end
+    end
     end
     return fallback
 end
