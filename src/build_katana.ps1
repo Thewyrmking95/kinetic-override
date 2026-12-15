@@ -39,6 +39,9 @@ foreach ($v in $variants.Keys) {
     if ($null -eq $variants[$v]) { Copy-Item $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb"; continue }
     $va = $variants[$v]
     python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json" @va | Select-String 'combo_01_p|weapon bone|bones written' | Select-Object -First 9
+    # standing feet hold still, the forward way goes into the root motion (src\plant_feet.py)
+    python -I src\plant_feet.py "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$b\planted.glb" "$root\work\skyrim\map.json" $glb | Select-Object -First 4
+    Move-Item "$b\planted.glb" "$b\raw\$new\ma_katana_test_action$v.anims.glb" -Force
 }
 
 cmd /c "`"$wk\OarWkHost.exe`" `"$game`" `"$b\raw`" `"$b\archive`" Anims 2>&1" | Select-String 'Error|Imported'
@@ -57,7 +60,10 @@ foreach ($s in $stages.Keys) {
     python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_${s}_c.workspot.json" $stages[$s] idle_combat 'melee_combo_01_p1+melee_combo_01_p2+melee_combo_01_p3+melee_combo_01_p3_recover' 'melee_combo_02_p1+melee_combo_02_p2+melee_combo_02_p3+melee_combo_02_p3_recover' 'melee_combo_close_01_p1+melee_combo_close_01_p2+melee_combo_close_01_p3+melee_combo_close_01_p3_recover' 'melee_heavy_01_idle_to_attack+melee_heavy_01_hit_to_idle' 'melee_heavy_02_idle_to_attack+melee_heavy_02_hit_to_idle' idle_combat
     python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_${s}_c.ent.json" "kinetic_override\stage\ko_stage_${s}_c.workspot"
 }
-Get-ChildItem "$ws\gen" -Filter *.json | ForEach-Object { & "$wk\WolvenKit.CLI.exe" convert deserialize $_.FullName -o "$b\archive\kinetic_override\stage" 2>&1 | Select-String 'rror' }
+# one start of WolvenKit for all files: a start costs more than the conversion
+& "$wk\WolvenKit.CLI.exe" convert deserialize "$ws\gen" -o "$b\archive\kinetic_override\stage" 2>&1 | Select-String 'rror'
+$want = @(Get-ChildItem "$ws\gen" -Filter *.json).Count; $got = @(Get-ChildItem "$b\archive\kinetic_override\stage" -Recurse -File).Count
+if ($got -ne $want) { throw "stage files: $got of $want converted" }
 & "$wk\WolvenKit.CLI.exe" pack "$b\archive" -o "$b\out" 2>&1 | Select-String 'Error|Finished'
 Get-ChildItem "$b\archive\$new", "$b\out" | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.Name }
 if ($NoInstall) { return }

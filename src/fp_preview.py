@@ -79,7 +79,7 @@ class Skin:
 def clip_time(a, clip, dur, t):
     """Where the clip is after t seconds of real play."""
     tm = TIMING.get(clip[:5]); ph = phases_of(a, dur)
-    if tm and ph and not clip.endswith("_hit"):
+    if tm and tm["phases"] and ph and not clip.endswith("_hit"):
         S, A, R = tm["phases"]
         return Warp([0, S, S + A, S + A + R], ph)(t)
     return min(t, dur)

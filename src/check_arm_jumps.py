@@ -8,7 +8,7 @@ B=["RightShoulder","RightArm","RightForeArm","RightHand","LeftArm","LeftForeArm"
 for c in json.load(open("work/skyrim/fp/map.json",encoding="utf-8"))["clips"]:
     for l,g in G.items():
         a,ch,d=g.clip(c); tm=TIMING.get(c[:5]); ph=phases_of(a,d)
-        if tm and ph and not c.endswith("_hit"):
+        if tm and tm["phases"] and ph and not c.endswith("_hit"):
             S,A,R=tm["phases"]; T=S+A+R; f=Warp([0,S,S+A,T],ph)
         else: T=d; f=lambda t:t
         n=int(T*60); prev=None; mx={b:(0,0) for b in B}

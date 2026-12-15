@@ -363,6 +363,18 @@ def main():
 
     def dec(spec):
         # "file.hkx#0.2-0.9" = only that stretch of the clip, in seconds; the markers come along
+        # "a.hkx~b.hkx" = b, eased out of a's first pose over the first 0.2 s
+        if "~" in spec:
+            first, spec = spec.split("~")
+            ha = hkx_spline.decode(first); h = dec(spec)
+            m = min(h["frames"] - 1, max(2, int(round(0.2 / h["frameDuration"]))))
+            h["tracks"] = [list(t) for t in h["tracks"]]
+            for i in range(min(len(ha["tracks"]), len(h["tracks"]))):
+                p0, q0 = ha["tracks"][i][0]
+                for j in range(m):
+                    e = j / m; e = e * e * (3 - 2 * e); p1, q1 = h["tracks"][i][j]
+                    h["tracks"][i][j] = ([p0[c] + (p1[c] - p0[c]) * e for c in range(3)], slerp(q0, q1, e))
+            return h
         path, _, rng = spec.partition("#")
         h = dict(hkx_spline.decode(path)); h["notes"] = hkx_notes.notes(path)
         if rng:
@@ -406,6 +418,9 @@ def main():
         if want is None and ">" not in hkx and F > 2:   # "*" names the length of every plain clip not listed
             want = lengths.get("*")
         new_dur = hk["duration"] if want == "source" else float(want) if want else dur
+        if want == "source":    # MCO packs say how fast an attack should play ("...MCO_AttackSpeed|0.8")
+            speed = next((float(x.rsplit("|", 1)[1]) for t, x in hk.get("notes", []) if "MCO_AttackSpeed|" in x), 1.0)
+            new_dur /= speed
         n = max(2, int(round(new_dur * 30)) + 1)
         rows = {node: [] for node in order}
         hip_rows = []; report = []
@@ -648,14 +663,14 @@ def main():
             evs = ex["animEvents"]
             ph = {e.get("eventName"): e for e in evs if isinstance(e, dict) and e.get("type") == "Phase"}
             if hits and "startup" in ph and "loop" in ph:
-                # How a fight uses the phases (2.51 scripts and TweakDB): an NPC attack lasts as long as
-                # the clip's startup and loop phases (useDurationFromAnimSlot), and its one damage comes
-                # attackTime = 0.16 s into the loop (0.05 s for some attackers). In the game's own clips the
-                # blade is fastest right there. A loop shorter than attackTime ends without any damage, and
-                # what comes after the loop is cut off. So: loop from 0.16 s before the blow to the clip's end.
+                # How a fight uses the phases (2.51 scripts and TweakDB, logged in a fight 12-15): an NPC
+                # attack lasts as long as the clip's startup and loop phases (useDurationFromAnimSlot), and its
+                # one damage comes attackTime into the loop: 0.05 s for the Tyger Claws katana man, 0.16 s for
+                # other attackers. A loop shorter than attackTime ends without any damage, and what comes after
+                # the loop is cut off. So: loop from 0.10 s before the blow (between the two) to the clip's end.
                 lo = ph["loop"]
                 blow = fr(next(t for t, x in sn if x == "HitFrame") + 0.045)    # the blade is fastest just after Skyrim's marker
-                st = max(2, blow - 5)
+                st = max(2, min(blow - 3, total - 6))
                 en = total if "recover" not in ph else min(total, max(st + 6, hits[-1] + 4))
                 ph["startup"]["startFrame"] = 0; ph["startup"]["durationInFrames"] = st
                 lo["startFrame"] = st; lo["durationInFrames"] = en - st

@@ -227,7 +227,8 @@ Tested on 2.51 with a female V: a set gated by a switch, turned on by a `time` r
 ### Timing of melee attack clips
 
 Read from the 2.51 scripts, animation graph and TweakDB, and checked against the game's
-own katana clips. A fight has not confirmed it yet.
+own katana clips. Logged in fights since: V's damage moments and the NPC's hits land as
+described here.
 
 - **V.** The game does not play an attack clip at its own speed. It plays the part under
   each `Phase` event in the time the attack's record gives: `startup`, `active` and
@@ -238,9 +239,24 @@ own katana clips. A fight has not confirmed it yet.
   attacks. Place the phases so that the blade is fastest at that moment. The `_hit` clip
   takes over when a blow lands and plays at its own speed.
 - **NPCs.** Most melee attacks last as long as the clip's own `startup` and `loop` phases.
-  Damage comes 0.16 s into `loop` (0.05 s for some attackers), and whatever follows the
-  loop is cut off. Make the loop at least 6 frames long and start it about 5 frames before
-  the blow. A loop that ends sooner than 0.16 s ends before the damage.
+  Damage comes a fixed time into `loop`: 0.05 s for the Tyger Claws katana man (logged in a
+  fight), 0.16 s for other attackers, and whatever follows the loop is cut off. Make the
+  loop at least 6 frames long and start it about 3 frames before the blow, which suits
+  both. A loop that ends before the damage time deals none.
+
+### Feet of converted NPC clips
+
+Clips converted from another game look wrong in the legs although every pose is right, unless:
+
+- the forward movement is in the root motion (`reference_joint`) and matches the standing
+  foot. The game adds it on top of whatever the body does inside the clip;
+- the soles are level and on the floor. A foot bone can rest at another angle in the other
+  game, and then points its toes into the ground all the time;
+- each clip ends exactly as the next one starts, the place over the root included. In the
+  game's own katana set that difference is 0 cm at nearly every change.
+
+`src\plant_feet.py` does this for a converted set and `src\check_npc_set.py` checks it
+against the game's own. The converted test set passes the check and runs in game.
 
 ### Switches are held back while the game loads
 

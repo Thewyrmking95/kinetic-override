@@ -197,7 +197,12 @@ class Pose:
 # seconds of the three phases, the moment of damage, and how fast to play the Skyrim swing.
 TIMING = {"combo": {"phases": (0.1, 0.167, 0.6), "hit": 0.14, "speed": 1.2},
           "final": {"phases": (0.2, 0.367, 0.4), "hit": 0.21, "speed": 1.0},
-          "heavy": {"phases": (0.2, 0.367, 0.4), "hit": 0.25, "speed": 1.0}}
+          "heavy": {"phases": (0.2, 0.367, 0.4), "hit": 0.25, "speed": 1.0},
+          "safe_": {"phases": (0.1, 0.3, 0.667), "hit": 0.14, "speed": 1.0},
+          # records without phase durations: the clip runs at its own speed from its first frame, so it
+          # starts late enough in the wind-up that the blade is there when the damage comes
+          "crouc": {"phases": None, "hit": 0.15}, "jump_": {"phases": None, "hit": 0.10},
+          "equip": {"phases": None, "hit": 0.15}}
 
 
 class Warp:
@@ -405,7 +410,16 @@ def main():
         warp = Warp([0.0, dur], [0.0, new_dur])
         if tm and "combo_attack_02" in clip:
             tm = dict(tm, hit=0.15)
-        if tm and (gp or rng == "hit"):
+        if tm and not tm["phases"]:
+            peak, pts = swing_peak(sky, s)
+            end = settle(pts, h["frameDuration"]); new_dur = round(dur * 30) / 30.0
+            if rng == "hit":
+                t0 = peak; rate = (end - t0) / new_dur
+            else:
+                rate = (end - peak) / (new_dur - tm["hit"]); t0 = max(0.0, peak - tm["hit"] * rate)
+            warp = Warp([0.0, dur], [0.0, new_dur]); gp = None
+            info = "from %.2f s, speed x%.2f, blade fastest %.2f s in game (damage %.2f)" % (t0, rate, (peak - t0) / rate, 0 if rng == "hit" else tm["hit"])
+        elif tm and (gp or rng == "hit"):
             S, A, RC = S_, A_, R_ = tm["phases"]
             peak, pts = swing_peak(sky, s)
             end = settle(pts, h["frameDuration"])
