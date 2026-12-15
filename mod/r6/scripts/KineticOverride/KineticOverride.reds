@@ -561,6 +561,26 @@ public class KineticOverrideSystem extends ScriptableSystem {
     return "ok";
   }
 
+  // Removes a rule while playing. Its switch goes off at the next tick unless another
+  // rule still drives it.
+  public func RemoveRule(index: Int32) -> String {
+    if !this.debug {
+      return "editing needs KineticOverride.debug: true";
+    }
+    if index < 0 || index >= ArraySize(this.rules) {
+      return "no such rule";
+    }
+    FTLog("[KineticOverride] rule " + this.rules[index].name + " removed live");
+    ArrayErase(this.rules, index);
+    // keep every character's per-rule rolls lined up with the rules
+    for entry in this.tracked {
+      if index < ArraySize(entry.rolls) {
+        ArrayErase(entry.rolls, index);
+      }
+    }
+    return "ok";
+  }
+
   // What the conditions would read for one NPC right now, for debug readouts.
   // Changes no state, so it is safe to call from outside the request queue.
   public func DescribeNpc(npc: ref<ScriptedPuppet>) -> String {

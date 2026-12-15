@@ -464,6 +464,7 @@ local function editorApply(r)
         return tostring(sys:SetRuleRank(r.index, r.rank))
     end)
     r.result = ok and tostring(res) or ('failed: ' .. tostring(res))
+    editor.touched = true
     if r.result == 'ok' then r.edited = r.text ~= r.original or r.rank ~= r.originalRank end
     print(string.format('[OARProbe] EDIT %s = [%s] rank %d : %s', r.name, r.text, r.rank, r.result))
 end
@@ -474,6 +475,7 @@ local function editorAdd()
         return koSystem():AddRule(n.name, n.switch, n.forPlayer, n.rank, n.text)
     end)
     n.result = ok and tostring(res) or ('failed: ' .. tostring(res))
+    editor.touched = true
     print(string.format('[OARProbe] ADD %s switch %s %s rank %d = [%s] : %s', n.name, n.switch, n.forPlayer and 'V' or 'NPCs', n.rank, n.text, n.result))
     if n.result == 'ok' then
         addedRules[n.name] = true
@@ -512,22 +514,128 @@ local function editorSave()
             n = n + 1
         end
     end
-    if n == 0 then editor.note = 'Nothing to save: no applied edits.' return end
+    -- The same edits in a form this tool reads back at the next start (saved-edits.lua).
+    local data = { 'return {' }
+    for _, r in ipairs(editor.rules) do
+        if addedRules[r.name] or r.edited then
+            table.insert(data, string.format('  { name = %q, switch = %q, forPlayer = %s, rank = %d, text = %q, added = %s },',
+                r.name, r.switch, tostring(r.forPlayer), r.rank, r.text, tostring(addedRules[r.name] == true)))
+        end
+    end
+    table.insert(data, '}')
     local ok, err = pcall(function()
         local f = assert(io.open('edited-rules.yaml', 'w'))
         f:write(table.concat(lines, '\n') .. '\n')
         f:close()
+        f = assert(io.open('saved-edits.lua', 'w'))
+        f:write(table.concat(data, '\n') .. '\n')
+        f:close()
     end)
     for _, l in ipairs(lines) do print('[OARProbe] SAVE ' .. l) end
-    editor.note = ok and string.format('%d edited rules saved to edited-rules.yaml in this tool\'s folder.', n)
-        or ('Save failed (lines are in the CET log): ' .. tostring(err))
+    if not ok then
+        editor.note = 'Save failed (lines are in the CET log): ' .. tostring(err)
+    elseif n == 0 then
+        editor.note = 'Saved: no edits, so the next start uses the packs\' own rules.'
+    else
+        editor.note = string.format('%d edited rules saved. They load by themselves at the next start.', n)
+    end
+end
+
+-- One string that changes whenever the engine's rules change, or the engine starts
+-- over (loading a save makes a fresh engine with the packs' own rules).
+local function engineSig()
+    local sys = koSystem()
+    local parts = {}
+    for i = 0, sys:RuleCount() - 1 do
+        table.insert(parts, tostring(sys:RuleName(i)) .. '|' .. tostring(sys:RuleConditions(i)) .. '|' .. tostring(sys:RuleRank(i)))
+    end
+    return table.concat(parts, '\n'), #parts
+end
+
+local function readSaved()
+    local ok, data = pcall(dofile, 'saved-edits.lua')
+    if ok and type(data) == 'table' then return data end
+    -- second way in, in case dofile is not offered: read the text and run it
+    ok, data = pcall(function()
+        local f = assert(io.open('saved-edits.lua', 'r'))
+        local text = f:read('*a')
+        f:close()
+        return assert((loadstring or load)(text))()
+    end)
+    if ok and type(data) == 'table' then return data end
+    return {}
+end
+
+-- Called when the engine's rules are not what this tool last left there: first start,
+-- or a fresh engine after loading a save. Reads the packs' rules as the defaults,
+-- then puts the saved edits back.
+local function editorSync()
+    editor.rules = {}
+    addedRules = {}
+    editorLoad()
+    local saved = readSaved()
+    local applied, failed = 0, 0
+    for _, s in ipairs(saved) do
+        local target = nil
+        for _, r in ipairs(editor.rules) do if r.name == s.name then target = r end end
+        if target then
+            target.text, target.rank = s.text, s.rank
+            editorApply(target)
+            if target.result == 'ok' then applied = applied + 1 else failed = failed + 1 end
+        elseif s.added then
+            local ok, res = pcall(function() return koSystem():AddRule(s.name, s.switch, s.forPlayer, s.rank, s.text) end)
+            if ok and tostring(res) == 'ok' then applied = applied + 1 else failed = failed + 1 end
+        end
+    end
+    -- re-read so added rules show up, then mark which ones were added
+    if #saved > 0 then
+        editorLoad()
+        for _, s in ipairs(saved) do if s.added then addedRules[s.name] = true end end
+        local msg = string.format('Saved rule edits loaded: %d applied, %d failed.', applied, failed)
+        editor.note = msg
+        say(msg)
+    end
+end
+
+local function editorRemove(r)
+    local ok, res = pcall(function() return koSystem():RemoveRule(r.index) end)
+    local result = ok and tostring(res) or ('failed: ' .. tostring(res))
+    editor.touched = true
+    print(string.format('[OARProbe] REMOVE %s : %s', r.name, result))
+    if result == 'ok' then
+        addedRules[r.name] = nil
+        editorLoad()
+        editor.note = r.name .. ' removed.'
+    else
+        r.result = result
+    end
+end
+
+-- Back to the packs' own rules: undo every edit and remove every added rule.
+local function editorDefaults()
+    for i = #editor.rules, 1, -1 do
+        local r = editor.rules[i]
+        if addedRules[r.name] then
+            pcall(function() koSystem():RemoveRule(r.index) end)
+            addedRules[r.name] = nil
+        elseif r.edited then
+            r.text, r.rank = r.original, r.originalRank
+            editorApply(r)
+        end
+    end
+    editorLoad()
+    editor.touched = true
+    editor.note = 'Defaults loaded. Press Save to make the next start use them too.'
 end
 
 local function drawEditor()
     if ImGui.Button('Read rules from the engine') then editorLoad() end
     ImGui.SameLine()
-    if ImGui.Button('Save edits as .yaml lines') then editorSave() end
+    if ImGui.Button('Save edits') then editorSave() end
+    ImGui.SameLine()
+    if ImGui.Button('Load defaults for all') then editorDefaults() end
     if editor.note ~= '' then ImGui.Text(editor.note) end
+    ImGui.Text('Saved edits load by themselves at the next start, and are also written as .yaml lines for a pack.')
     ImGui.Text('Separate conditions with ";". Empty means always on.')
     ImGui.Text('Rank: 0 = never yields. Among ranked rules that hold on a character, the highest wins.')
     for _, r in ipairs(editor.rules) do
@@ -545,7 +653,11 @@ local function drawEditor()
         ImGui.SameLine()
         if ImGui.Button('Apply##' .. r.index) then editorApply(r) end
         ImGui.SameLine()
-        if ImGui.Button('Reset##' .. r.index) then r.text = r.original; r.rank = r.originalRank; editorApply(r) end
+        if addedRules[r.name] then
+            if ImGui.Button('Remove##' .. r.index) then editorRemove(r) end
+        elseif ImGui.Button('Load defaults##' .. r.index) then
+            r.text = r.original; r.rank = r.originalRank; editorApply(r)
+        end
         if r.result ~= '' then ImGui.SameLine(); ImGui.Text(r.result) end
     end
     ImGui.Separator()
@@ -642,6 +754,20 @@ registerForEvent('onUpdate', function()
             end
         end
         if tick % 300 == 0 then readAnimLogSwitch() end
+        -- Rule edits: if the engine's rules are not what this tool left there (first
+        -- start, or a save was loaded), read the defaults and put saved edits back.
+        if tick % 120 == 0 then
+            pcall(function()
+                local sig, count = engineSig()
+                if editor.touched then
+                    -- the change was made here, in the editor: that is the new known state
+                    editor.sig, editor.touched = sig, false
+                elseif count > 0 and sig ~= editor.sig then
+                    editorSync()
+                    editor.sig, editor.touched = engineSig(), false
+                end
+            end)
+        end
         local okV, textV = pcall(function() return clipLengths(Game.GetPlayer(), vClipNames) end)
         if okV then
             vClips = textV
