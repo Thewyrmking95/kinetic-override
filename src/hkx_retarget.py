@@ -115,6 +115,8 @@ def main():
     # where the sword is out of the left arm's reach, the weapon bone of the left hand covers the rest
     weapon_follow = weapon_follow or two_hands
     clip_map = json.load(open(map_path, encoding="utf-8"))["clips"]
+    # lengths=on: clips named under "lengths" in the map get that length instead of the game clip's own
+    lengths = json.load(open(map_path, encoding="utf-8")).get("lengths", {}) if "lengths=on" in sys.argv[5:] else {}
     js, binc = load(src)
     binc = bytearray(binc)
     nodes = js["nodes"]
@@ -384,7 +386,11 @@ def main():
         else:
             hk = hkx_spline.decode(hkx)
         tracks, F = hk["tracks"], hk["frames"]
-        n = max(2, int(round(dur * 30)) + 1)
+        # "lengths" in the map: a clip may get a new length ("source" = the Skyrim clip's own). The whole
+        # clip is retimed evenly at the end: every key of every bone, the constant tracks and the events.
+        want = lengths.get(clip)
+        new_dur = hk["duration"] if want == "source" else float(want) if want else dur
+        n = max(2, int(round(new_dur * 30)) + 1)
         rows = {node: [] for node in order}
         hip_rows = []; report = []
         # the game's own keys of this clip, read before any channel is replaced
@@ -569,6 +575,27 @@ def main():
         if reach_gap:
             report.append("left hand on the sword: out of the arm's reach in %d of %d keys, by at most %.2f m" % (
                 sum(1 for x in reach_gap if x > 0.005), len(reach_gap), max(reach_gap)))
+        if dur > 0 and abs(new_dur - dur) > 1e-4:
+            kt = new_dur / dur
+            for ai in {s["input"] for s in a["samplers"]}:
+                A_ = acc[ai]; v = views[A_["bufferView"]]
+                off = v.get("byteOffset", 0) + A_.get("byteOffset", 0)
+                st = v.get("byteStride", 4)
+                ts = [struct.unpack_from("<f", binc, off + i * st)[0] * kt for i in range(A_["count"])]
+                for i, t in enumerate(ts):
+                    struct.pack_into("<f", binc, off + i * st, t)
+                A_["min"], A_["max"] = [min(ts)], [max(ts)]
+            ex = a.get("extras") or {}
+            for key in ("constTrackKeys", "trackKeys"):
+                for e in ex.get(key) or []:
+                    if isinstance(e, dict) and "time" in e:
+                        e["time"] *= kt
+            for e in ex.get("animEvents") or []:
+                if isinstance(e, dict):
+                    s0 = e.get("startFrame") or 0; d0 = e.get("durationInFrames") or 0
+                    e["startFrame"] = int(round(s0 * kt))
+                    e["durationInFrames"] = int(round((s0 + d0) * kt)) - e["startFrame"]
+            report.append("retimed from %.2f s to %.2f s (keys, constant tracks and events alike)" % (dur, new_dur))
         print("%s <- %s: %.2fs, %d keys from %d Skyrim frames (%.2fs)" % (clip, os.path.basename(hkx), dur, n, F, hk["duration"]))
         for r in report:
             print("   " + r)

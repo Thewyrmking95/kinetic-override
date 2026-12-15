@@ -33,7 +33,7 @@ $glb = (Get-ChildItem "$b\export" -Recurse -Filter 'ma_corpo_katana_action_comba
 # make the game yank the left arm at every clip boundary. NEVER stretch clip times (no stamp).
 #   (main)  two-handed conversion     _old  round trip control     _arms  one-handed conversion (as in Skyrim)
 # In-game verdict 3:58 AM 12-15: one-handed looks better, so it is the main set (the one fights use).
-$variants = @{ '' = @('weapon=follow'); '_old' = $null; '_arms' = @('hands=two') }
+$variants = @{ '' = @('weapon=follow'); '_old' = $null; '_arms' = @('weapon=follow', 'lengths=on') }
 foreach ($v in $variants.Keys) {
     Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_katana_test_action$v.anims"
     if ($null -eq $variants[$v]) { Copy-Item $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb"; continue }
