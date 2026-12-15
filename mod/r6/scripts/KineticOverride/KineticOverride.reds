@@ -221,14 +221,30 @@ public class KOCondition {
       case KOKind.Sprinting:
         result = env.sprinting;
         break;
+      // The weapon words read V's weapon in a rule for V, and the NPC's own drawn
+      // weapon in a rule for NPCs (a holstered weapon does not count).
       case KOKind.Weapon:
-        result = env.weapon;
+        if IsDefined(npc as PlayerPuppet) {
+          result = env.weapon;
+        } else {
+          result = IsDefined(KOCondition.NpcWeapon(npc, env));
+        }
         break;
       case KOKind.Melee:
-        result = env.melee;
+        if IsDefined(npc as PlayerPuppet) {
+          result = env.melee;
+        } else {
+          let heldMelee = KOCondition.NpcWeapon(npc, env);
+          result = IsDefined(heldMelee) && heldMelee.IsMelee();
+        }
         break;
       case KOKind.Ranged:
-        result = env.ranged;
+        if IsDefined(npc as PlayerPuppet) {
+          result = env.ranged;
+        } else {
+          let heldRanged = KOCondition.NpcWeapon(npc, env);
+          result = IsDefined(heldRanged) && heldRanged.IsRanged();
+        }
         break;
       case KOKind.Vehicle:
         result = env.vehicle;
@@ -237,7 +253,12 @@ public class KOCondition {
         result = env.swimming;
         break;
       case KOKind.WeaponType:
-        result = env.weapon && Equals(env.weaponType, this.text);
+        if IsDefined(npc as PlayerPuppet) {
+          result = env.weapon && Equals(env.weaponType, this.text);
+        } else {
+          let heldTyped = KOCondition.NpcWeapon(npc, env);
+          result = IsDefined(heldTyped) && Equals(KOCondition.WeaponTypeName(heldTyped), this.text);
+        }
         break;
       case KOKind.HealthLess:
         result = KOCondition.HealthPercent(npc, env) < this.a;
@@ -259,6 +280,24 @@ public class KOCondition {
         break;
     }
     return this.negate ? !result : result;
+  }
+
+  // The weapon an NPC has drawn: right hand first, then left.
+  public static func NpcWeapon(npc: ref<ScriptedPuppet>, env: ref<KOEnv>) -> ref<WeaponObject> {
+    let items = GameInstance.GetTransactionSystem(env.game);
+    let held = items.GetItemInSlot(npc, t"AttachmentSlots.WeaponRight") as WeaponObject;
+    if !IsDefined(held) {
+      held = items.GetItemInSlot(npc, t"AttachmentSlots.WeaponLeft") as WeaponObject;
+    }
+    return held;
+  }
+
+  // "handgun", "katana", "fists", ... from Wea_Handgun, Cyb_MantisBlades, ...
+  public static func WeaponTypeName(held: ref<WeaponObject>) -> String {
+    let type = WeaponObject.GetWeaponType(held.GetItemID());
+    let name = StrLower(EnumValueToString("gamedataItemType", Cast<Int64>(EnumInt(type))));
+    name = StrReplace(name, "wea_", "");
+    return StrReplace(name, "cyb_", "");
   }
 
   private static func HealthPercent(npc: ref<ScriptedPuppet>, env: ref<KOEnv>) -> Float {
@@ -598,6 +637,12 @@ public class KineticOverrideSystem extends ScriptableSystem {
     if npc.IsCrowd() { text += " [crowd]"; }
     let health = GameInstance.GetStatPoolsSystem(game).GetStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, true);
     text += " health " + IntToString(RoundF(health));
+    let items = GameInstance.GetTransactionSystem(game);
+    let held = items.GetItemInSlot(npc, t"AttachmentSlots.WeaponRight") as WeaponObject;
+    if !IsDefined(held) {
+      held = items.GetItemInSlot(npc, t"AttachmentSlots.WeaponLeft") as WeaponObject;
+    }
+    if IsDefined(held) { text += " weapon(" + KOCondition.WeaponTypeName(held) + ")"; }
     let player = GetPlayer(game);
     if IsDefined(player) {
       text += " dist " + IntToString(RoundF(Vector4.Distance(npc.GetWorldPosition(), player.GetWorldPosition())));

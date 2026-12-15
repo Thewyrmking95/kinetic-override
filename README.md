@@ -89,7 +89,7 @@ MyPack.VWalk.when: [ "time 20-6" ]
 | `chance N` | A fixed N percent of characters. Each character rolls once per rule when it appears. | Yes |
 | `crouching` | V is crouching | Yes |
 | `sprinting` | V is sprinting | Detection only |
-| `weapon` | V holds any weapon. Raised fists count. | Yes |
+| `weapon` | V holds any weapon. Raised fists count. In a rule for NPCs the three weapon words read the NPC's own drawn weapon instead (a holstered one does not count); that NPC side is not yet tested in game. | Yes (V) |
 | `melee`, `ranged` | V holds a melee or a ranged weapon. Fists are melee. | Detection only |
 | `weapon <type>` | V holds that weapon type, named as the game does without the prefix. Seen in game: `fists`, `handgun`, `revolver`, `rifle` (assault rifles), `precisionrifle`, `shotgun`, `shotgundual`, `submachinegun`, `sniperrifle`, `katana`, `knife`, `machete`, `onehandedclub`, `twohandedclub`. | Yes (`fists`) |
 | `vehicle` | V is in a vehicle | Detection only |
