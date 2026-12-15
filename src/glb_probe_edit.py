@@ -5,7 +5,10 @@ fixed swing about an axis perpendicular to the bone (taken from the child's rest
 offset), so the limb visibly sticks out whatever the local axis convention is.
 Only the binary buffer changes; JSON (names, extras) stays byte-identical.
 
-usage: glb_probe_edit.py in.glb out.glb [degrees] [Bone:Child ...]
+An argument of the form Bone@dx,dy,dz instead adds that offset (metres, in the
+bone's parent space) to every translation key of the bone.
+
+usage: glb_probe_edit.py in.glb out.glb [degrees] [Bone:Child | Bone@dx,dy,dz ...]
 """
 import json, math, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -28,7 +31,9 @@ def qmul(a, b):  # xyzw
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     deg = float(sys.argv[3]) if len(sys.argv) > 3 else 80.0
-    pairs = sys.argv[4:] or ["LeftArm:LeftForeArm", "RightArm:RightForeArm"]
+    args = sys.argv[4:] or ["LeftArm:LeftForeArm", "RightArm:RightForeArm"]
+    pairs = [a for a in args if "@" not in a]
+    shifts = [a for a in args if "@" in a]
     js, binc = load(src)
     binc = bytearray(binc)
     names = {n.get("name"): i for i, n in enumerate(js["nodes"])}
@@ -71,6 +76,40 @@ def main():
             if "max" in acc:
                 acc["max"] = [max(v[i] for v in vals) for i in range(4)]
     print("edited accessors", len(done), "keys", nkeys)
+    offsets = {}
+    for s in shifts:
+        bone, vec = s.split("@")
+        offsets[names[bone]] = [float(x) for x in vec.split(",")]
+    tdone = set()
+    tkeys = 0
+    for a in js["animations"]:
+        for ch in a["channels"]:
+            tgt = ch["target"]
+            if tgt.get("path") != "translation" or tgt.get("node") not in offsets:
+                continue
+            acc_i = a["samplers"][ch["sampler"]]["output"]
+            if acc_i in tdone:
+                continue
+            tdone.add(acc_i)
+            acc = js["accessors"][acc_i]
+            assert acc["componentType"] == 5126 and acc["type"] == "VEC3", acc
+            bv = js["bufferViews"][acc["bufferView"]]
+            stride = bv.get("byteStride", 12)
+            base = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            d = offsets[tgt["node"]]
+            vals = []
+            for k in range(acc["count"]):
+                o = base + k * stride
+                v = struct.unpack_from("<3f", binc, o)
+                struct.pack_into("<3f", binc, o, v[0] + d[0], v[1] + d[1], v[2] + d[2])
+                vals.append(struct.unpack_from("<3f", binc, o))
+                tkeys += 1
+            if "min" in acc:
+                acc["min"] = [min(v[i] for v in vals) for i in range(3)]
+            if "max" in acc:
+                acc["max"] = [max(v[i] for v in vals) for i in range(3)]
+    if shifts:
+        print("edited translation accessors", len(tdone), "keys", tkeys)
     jb = json.dumps(js, separators=(",", ":")).encode()
     jb += b" " * ((4 - len(jb) % 4) % 4)
     bb = bytes(binc) + b"\0" * ((4 - len(binc) % 4) % 4)
