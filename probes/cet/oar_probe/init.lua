@@ -115,6 +115,37 @@ local function ruleStatus()
     say(msg)
 end
 
+-- One weapon of each common type, for testing "weapon <type>" rules on a fresh save.
+local testWeapons = {
+    'Items.Preset_Lexington_Default',   -- handgun
+    'Items.Preset_Overture_Default',    -- revolver
+    'Items.Preset_Copperhead_Default',  -- assault rifle
+    'Items.Preset_Carnage_Default',     -- shotgun
+    'Items.Preset_Saratoga_Default',    -- submachine gun
+    'Items.Preset_Nekomata_Default',    -- sniper rifle
+    'Items.Preset_Achilles_Default',    -- precision rifle
+    'Items.Preset_Katana_Default',      -- katana
+    'Items.Preset_Knife_Default',       -- knife
+    'Items.Preset_Baseball_Bat_Default' -- two-handed club
+}
+
+local function giveWeapons()
+    local given, missing = 0, {}
+    for _, id in ipairs(testWeapons) do
+        local exists = false
+        pcall(function() exists = TweakDB:GetRecord(id) ~= nil end)
+        if exists and pcall(function() Game.AddToInventory(id, 1) end) then
+            given = given + 1
+        else
+            table.insert(missing, id)
+        end
+    end
+    local msg = string.format('Gave %d test weapons.', given)
+    if #missing > 0 then msg = msg .. ' Not found: ' .. table.concat(missing, ', ') end
+    print('[OARProbe] ' .. msg)
+    say(msg)
+end
+
 local function spawnNpc(label, path, record)
     local ok, err = pcall(function()
         local pl = Game.GetPlayer()
@@ -206,6 +237,7 @@ registerForEvent('onDraw', function()
         ImGui.SameLine()
         if ImGui.Button('Set time to 11 PM') then setHour(23) end
         if ImGui.Button('Show rule status') then ruleStatus() end
+        if ImGui.Button('Give test weapons (one of each type)') then giveWeapons() end
         ImGui.Separator()
         ImGui.Text('Or just look at a woman for a moment, then open this window.')
         ImGui.Text('Remembered NPC: ' .. lastLabel)
