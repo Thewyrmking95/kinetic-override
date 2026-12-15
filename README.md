@@ -150,6 +150,30 @@ gives them to ordinary citizens and lets rules pick who uses them:
 
 Tested in game in December 2026. `src\build_moods.ps1` installs it into the test mod.
 
+### Combat test packs: Combat Wounds and Corpo Drill
+
+Both are test / example packs in `examples\`, are not in any release yet, and were
+tried in game on 2026-12-15.
+
+**Combat Wounds** (`examples\combat-wounds`, one `.yaml`, no `.xl`) shows that a rule
+can drive a switch the game already put on its fighters. Gang and corpo entities
+carry "wounded" sets behind `woundedLocomotion_l_leg`, `_r_leg`, `_l_arm` and
+`_r_arm`. The leg rule turns one on below 45 percent health, and hurt fighters limp,
+also in the middle of a fight. The arm rule taught a lesson: that switch only swaps
+the walking set, while the game's own wounded state also changes the weapon hand and
+the shooting set. Driven alone on a man with a rifle out, it leaves an arm pointing
+in the air. The rule now only applies with no weapon drawn and outside combat. When
+you drive a game switch, check what else the game changes together with it.
+
+**Corpo Drill** (`examples\corpo-drill`) is a first moveset swap. The game's gang
+rifle set and corpo rifle set use the same rig and share 26 of 27 clip names (aiming,
+recoil, reloads, equip, grenade throws, melee). The pack puts the corpo set on Tyger
+Claws men at priority 125, just under their normal weapon sets (126 to 128), behind
+a rule `weapon rifle`. In game the clip lengths on Tyger Claws riflemen matched the
+corpo set while Maelstrom riflemen next to them kept the gang set. By eye the
+difference is slight, because the two sets are similar. Not yet done: a before and
+after on the same fighter.
+
 ### Target groups
 
 ArchiveXL needs every target entity by its exact path, and with Phantom Liberty most
