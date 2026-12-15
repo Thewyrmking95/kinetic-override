@@ -1,0 +1,24 @@
+# Kinetic Override: sample pack, part 2 of 2 (TweakXL, goes in r6\tweaks).
+# Says when each switch from the .xl file is on. No scripting needed.
+#
+# 1. Add your rule names to the shared list (every pack appends to the same list).
+KineticOverride.rules:
+  $type: array:String
+  $value:
+    - !append-once KineticOverrideProbe.Near
+    - !append-once KineticOverrideProbe.Night
+    - !append-once KineticOverrideProbe.Ring
+
+# 2. For each rule: the switch it controls and the conditions (all must hold).
+#    Conditions: "distance < N", "distance > N" (metres to V), "time H-H" (game
+#    hours, may wrap past midnight), "combat", "alerted", "health < N",
+#    "health > N" (percent), "rain", "crowd", "player_combat", "chance N"
+#    (N percent of characters). Put "not " in front to invert one.
+KineticOverrideProbe.Near.switch: n"KO_Probe"
+KineticOverrideProbe.Near.when: [ "distance < 4" ]
+
+KineticOverrideProbe.Night.switch: n"KO_Night"
+KineticOverrideProbe.Night.when: [ "time 20-6" ]
+
+KineticOverrideProbe.Ring.switch: n"KO_Ring"
+KineticOverrideProbe.Ring.when: [ "distance > 4", "distance < 10" ]

@@ -93,10 +93,26 @@ end
 local spawned = {}
 local pending = {}
 local spawnList = {
-    { 'Junkie woman (switched set)',   'ep1\\characters\\entities\\citizen\\citizen__ep1_junkie_wa.ent',   'Character.JunkieFemale' },
-    { 'Homeless woman (switched set)', 'ep1\\characters\\entities\\citizen\\citizen__ep1_homeless_wa.ent', 'Character.HomelessFemale' },
-    { 'Creole woman (always-on set)',  'ep1\\characters\\entities\\citizen\\citizen__ep1_creole_wa.ent',   'Character.CreoleWoman' },
+    { 'Junkie woman (rule: V within 4 m)',     'ep1\\characters\\entities\\citizen\\citizen__ep1_junkie_wa.ent',   'Character.JunkieFemale' },
+    { 'Homeless woman (rule: V within 4 m)',   'ep1\\characters\\entities\\citizen\\citizen__ep1_homeless_wa.ent', 'Character.HomelessFemale' },
+    { 'Creole woman (rule: night only)',       'ep1\\characters\\entities\\citizen\\citizen__ep1_creole_wa.ent',   'Character.CreoleWoman' },
+    { 'Lowlife woman (rule: V 4 to 10 m away)', 'ep1\\characters\\entities\\citizen\\citizen__ep1_lowlife_wa.ent',  'Character.LowlifeWoman' },
 }
+
+local function setHour(h)
+    local ok, err = pcall(function() Game.GetTimeSystem():SetGameTimeByHMS(h, 0, 0) end)
+    say(ok and string.format('Game time set to %02d:00', h) or ('Set time failed: ' .. tostring(err)))
+end
+
+local function ruleStatus()
+    local ok, res = pcall(function()
+        local sys = Game.GetScriptableSystemsContainer():Get(CName.new('KineticOverride.KineticOverrideSystem'))
+        return sys:Describe()
+    end)
+    local msg = ok and ('Rules: ' .. tostring(res)) or ('Rule status failed: ' .. tostring(res))
+    print('[OARProbe] ' .. msg)
+    say(msg)
+end
 
 local function spawnNpc(label, path, record)
     local ok, err = pcall(function()
@@ -164,6 +180,11 @@ registerForEvent('onDraw', function()
             spawned = {}
             say('Spawned NPCs removed.')
         end
+        ImGui.Separator()
+        if ImGui.Button('Set time to noon') then setHour(12) end
+        ImGui.SameLine()
+        if ImGui.Button('Set time to 11 PM') then setHour(23) end
+        if ImGui.Button('Show rule status') then ruleStatus() end
         ImGui.Separator()
         ImGui.Text('Or just look at a woman for a moment, then open this window.')
         ImGui.Text('Remembered NPC: ' .. lastLabel)

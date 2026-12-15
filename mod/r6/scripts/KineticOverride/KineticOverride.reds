@@ -1,33 +1,176 @@
-// Kinetic Override: condition engine, version 0 (probe).
-// Tracks NPCs as they attach, evaluates each rule twice a second and flips the
-// rule's animation switch on that one character when the result changes.
-// The animation sets themselves are added by ArchiveXL (see the .xl file).
+// Kinetic Override: condition engine, version 1.
+// Animation packs add their sets with ArchiveXL (.xl file, each set gated by a
+// named switch) and describe WHEN each switch is on in a TweakXL .yaml file.
+// This script reads those rules, tracks NPCs as they attach, checks the rules
+// twice a second and flips a switch on one character when its result changes.
+//
+// Rule format (r6\tweaks\<pack>.yaml):
+//   KineticOverride.rules:
+//     $type: array:String
+//     $value:
+//       - !append-once MyPack.MyRule
+//   MyPack.MyRule.switch: n"MyPack_Switch"
+//   MyPack.MyRule.when: [ "distance < 4", "time 20-6", "not combat" ]
+// All conditions of a rule must hold. Several rules may share one switch; the
+// switch is on when any of them holds.
 module KineticOverride
 
-public class KORule {
-  public let switchName: CName;
-  // Player must be within this many metres. 0 or less = not checked.
-  public let maxDistance: Float;
-  // Only between 20:00 and 06:00 game time.
-  public let nightOnly: Bool;
+enum KOKind {
+  DistanceLess = 0,
+  DistanceMore = 1,
+  Time = 2,
+  Combat = 3,
+  Alerted = 4,
+  HealthLess = 5,
+  HealthMore = 6,
+  Rain = 7,
+  Crowd = 8,
+  PlayerCombat = 9,
+  Chance = 10
+}
 
-  public static func Create(switchName: CName, maxDistance: Float, nightOnly: Bool) -> ref<KORule> {
-    let rule = new KORule();
-    rule.switchName = switchName;
-    rule.maxDistance = maxDistance;
-    rule.nightOnly = nightOnly;
-    return rule;
+// Values that are the same for every NPC during one tick.
+public class KOEnv {
+  public let game: GameInstance;
+  public let hasPlayer: Bool;
+  public let playerPos: Vector4;
+  public let playerCombat: Bool;
+  public let hour: Int32;
+  public let rain: Bool;
+}
+
+public class KOCondition {
+  public let kind: KOKind;
+  public let negate: Bool;
+  public let a: Float;
+  public let b: Float;
+
+  // Returns null when the text is not understood.
+  public static func Parse(text: String) -> ref<KOCondition> {
+    let parts = StrSplit(StrLower(text), " ");
+    let tokens: array<String>;
+    for part in parts {
+      if StrLen(part) > 0 {
+        ArrayPush(tokens, part);
+      }
+    }
+    let c = new KOCondition();
+    let n = ArraySize(tokens);
+    let i = 0;
+    if n > 0 && Equals(tokens[0], "not") {
+      c.negate = true;
+      i = 1;
+    }
+    if i >= n {
+      return null;
+    }
+    let word = tokens[i];
+    let extra = n - i - 1;
+    if extra == 0 {
+      if Equals(word, "combat") { c.kind = KOKind.Combat; return c; }
+      if Equals(word, "alerted") { c.kind = KOKind.Alerted; return c; }
+      if Equals(word, "rain") { c.kind = KOKind.Rain; return c; }
+      if Equals(word, "crowd") { c.kind = KOKind.Crowd; return c; }
+      if Equals(word, "player_combat") { c.kind = KOKind.PlayerCombat; return c; }
+      return null;
+    }
+    if extra == 1 {
+      if Equals(word, "chance") {
+        c.kind = KOKind.Chance;
+        c.a = StringToFloat(tokens[i + 1]);
+        return c;
+      }
+      if Equals(word, "time") {
+        let hours = StrSplit(tokens[i + 1], "-");
+        if ArraySize(hours) != 2 {
+          return null;
+        }
+        c.kind = KOKind.Time;
+        c.a = StringToFloat(hours[0]);
+        c.b = StringToFloat(hours[1]);
+        return c;
+      }
+      return null;
+    }
+    if extra == 2 {
+      let less = Equals(tokens[i + 1], "<");
+      if !less && !Equals(tokens[i + 1], ">") {
+        return null;
+      }
+      c.a = StringToFloat(tokens[i + 2]);
+      if Equals(word, "distance") {
+        c.kind = less ? KOKind.DistanceLess : KOKind.DistanceMore;
+        return c;
+      }
+      if Equals(word, "health") {
+        c.kind = less ? KOKind.HealthLess : KOKind.HealthMore;
+        return c;
+      }
+    }
+    return null;
   }
 
-  public func Matches(npc: ref<NPCPuppet>, player: ref<GameObject>, hour: Int32) -> Bool {
-    if this.nightOnly && hour >= 6 && hour < 20 {
-      return false;
+  // distance: metres from V to this NPC (negative when V is not available).
+  // roll: this NPC's fixed 0-99 number for the rule, used by "chance".
+  public func Holds(npc: ref<NPCPuppet>, distance: Float, roll: Int32, env: ref<KOEnv>) -> Bool {
+    let result = false;
+    switch this.kind {
+      case KOKind.DistanceLess:
+        result = distance >= 0.0 && distance < this.a;
+        break;
+      case KOKind.DistanceMore:
+        result = distance > this.a;
+        break;
+      case KOKind.Time:
+        let from = Cast<Int32>(this.a);
+        let to = Cast<Int32>(this.b);
+        if from <= to {
+          result = env.hour >= from && env.hour < to;
+        } else {
+          result = env.hour >= from || env.hour < to;
+        }
+        break;
+      case KOKind.Combat:
+        result = Equals(npc.GetHighLevelStateFromBlackboard(), gamedataNPCHighLevelState.Combat);
+        break;
+      case KOKind.Alerted:
+        result = Equals(npc.GetHighLevelStateFromBlackboard(), gamedataNPCHighLevelState.Alerted);
+        break;
+      case KOKind.HealthLess:
+        result = KOCondition.HealthPercent(npc, env) < this.a;
+        break;
+      case KOKind.HealthMore:
+        result = KOCondition.HealthPercent(npc, env) > this.a;
+        break;
+      case KOKind.Rain:
+        result = env.rain;
+        break;
+      case KOKind.Crowd:
+        result = npc.IsCrowd();
+        break;
+      case KOKind.PlayerCombat:
+        result = env.playerCombat;
+        break;
+      case KOKind.Chance:
+        result = Cast<Float>(roll) < this.a;
+        break;
     }
-    if this.maxDistance > 0.0 {
-      if !IsDefined(player) {
-        return false;
-      }
-      if Vector4.Distance(npc.GetWorldPosition(), player.GetWorldPosition()) > this.maxDistance {
+    return this.negate ? !result : result;
+  }
+
+  private static func HealthPercent(npc: ref<NPCPuppet>, env: ref<KOEnv>) -> Float {
+    return GameInstance.GetStatPoolsSystem(env.game).GetStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, true);
+  }
+}
+
+public class KORule {
+  public let name: String;
+  public let switchIndex: Int32;
+  public let conditions: array<ref<KOCondition>>;
+
+  public func Holds(npc: ref<NPCPuppet>, distance: Float, roll: Int32, env: ref<KOEnv>) -> Bool {
+    for condition in this.conditions {
+      if !condition.Holds(npc, distance, roll, env) {
         return false;
       }
     }
@@ -37,7 +180,10 @@ public class KORule {
 
 public class KOTracked {
   public let npc: wref<NPCPuppet>;
+  // One entry per switch: what we last told the game.
   public let state: array<Bool>;
+  // One entry per rule: fixed random number 0-99.
+  public let rolls: array<Int32>;
 }
 
 public class KOTick extends DelayCallback {
@@ -53,7 +199,11 @@ public class KOTick extends DelayCallback {
 
 public class KineticOverrideSystem extends ScriptableSystem {
   private let rules: array<ref<KORule>>;
+  private let switches: array<CName>;
   private let tracked: array<ref<KOTracked>>;
+  private let scratch: array<Bool>;
+  private let loaded: Bool;
+  private let skipped: Int32;
   private let ticking: Bool;
 
   public static func Get(game: GameInstance) -> ref<KineticOverrideSystem> {
@@ -61,19 +211,70 @@ public class KineticOverrideSystem extends ScriptableSystem {
   }
 
   private func OnAttach() -> Void {
-    // Probe rule: the KO_Probe set plays while V stands within 4 metres.
-    ArrayPush(this.rules, KORule.Create(n"KO_Probe", 4.0, false));
+    this.LoadRules();
+  }
+
+  // Reads every rule that packs listed in the TweakDB flat KineticOverride.rules.
+  private func LoadRules() -> Void {
+    if this.loaded {
+      return;
+    }
+    this.loaded = true;
+    let names = TweakDBInterface.GetStringArray(t"KineticOverride.rules");
+    for name in names {
+      let switchName = TweakDBInterface.GetCName(TDBID.Create(name + ".switch"), n"None");
+      let texts = TweakDBInterface.GetStringArray(TDBID.Create(name + ".when"));
+      let rule = new KORule();
+      rule.name = name;
+      let ok = NotEquals(switchName, n"None");
+      if !ok {
+        FTLog("[KineticOverride] rule " + name + " skipped: no switch");
+      }
+      for text in texts {
+        let condition = KOCondition.Parse(text);
+        if IsDefined(condition) {
+          ArrayPush(rule.conditions, condition);
+        } else {
+          ok = false;
+          FTLog("[KineticOverride] rule " + name + " skipped: cannot read condition '" + text + "'");
+        }
+      }
+      if ok {
+        let index = ArrayFindFirst(this.switches, switchName);
+        if index < 0 {
+          ArrayPush(this.switches, switchName);
+          index = ArraySize(this.switches) - 1;
+        }
+        rule.switchIndex = index;
+        ArrayPush(this.rules, rule);
+      } else {
+        this.skipped += 1;
+      }
+    }
+    FTLog("[KineticOverride] " + this.Describe());
+  }
+
+  // For the CET probe window and the log.
+  public func Describe() -> String {
+    return IntToString(ArraySize(this.rules)) + " rules, " + IntToString(ArraySize(this.switches)) + " switches, "
+      + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " NPCs tracked";
   }
 
   public func Register(npc: ref<NPCPuppet>) -> Void {
-    if !IsDefined(npc) {
+    this.LoadRules();
+    if !IsDefined(npc) || ArraySize(this.rules) == 0 {
       return;
     }
     let entry = new KOTracked();
     entry.npc = npc;
     let i = 0;
-    while i < ArraySize(this.rules) {
+    while i < ArraySize(this.switches) {
       ArrayPush(entry.state, false);
+      i += 1;
+    }
+    i = 0;
+    while i < ArraySize(this.rules) {
+      ArrayPush(entry.rolls, RandRange(0, 100));
       i += 1;
     }
     ArrayPush(this.tracked, entry);
@@ -92,9 +293,18 @@ public class KineticOverrideSystem extends ScriptableSystem {
 
   public func Tick() -> Void {
     this.ticking = false;
-    let game = this.GetGameInstance();
-    let player: ref<GameObject> = GetPlayer(game);
-    let hour = GameTime.Hours(GameInstance.GetTimeSystem(game).GetGameTime());
+    let env = new KOEnv();
+    env.game = this.GetGameInstance();
+    let player = GetPlayer(env.game);
+    env.hasPlayer = IsDefined(player);
+    if env.hasPlayer {
+      env.playerPos = player.GetWorldPosition();
+      env.playerCombat = player.IsInCombat();
+    }
+    env.hour = GameTime.Hours(GameInstance.GetTimeSystem(env.game).GetGameTime());
+    env.rain = GameInstance.GetWeatherSystem(env.game).GetRainIntensity() > 0.0;
+    let switchCount = ArraySize(this.switches);
+    ArrayResize(this.scratch, switchCount);
     let i = ArraySize(this.tracked) - 1;
     while i >= 0 {
       let entry = this.tracked[i];
@@ -102,14 +312,27 @@ public class KineticOverrideSystem extends ScriptableSystem {
       if !IsDefined(npc) {
         ArrayErase(this.tracked, i);
       } else {
-        let j = 0;
-        while j < ArraySize(this.rules) {
-          let on = this.rules[j].Matches(npc, player, hour);
-          if NotEquals(on, entry.state[j]) {
-            entry.state[j] = on;
-            AnimationControllerComponent.SetAnimWrapperWeight(npc, this.rules[j].switchName, on ? 1.0 : 0.0);
+        let distance = env.hasPlayer ? Vector4.Distance(npc.GetWorldPosition(), env.playerPos) : -1.0;
+        let s = 0;
+        while s < switchCount {
+          this.scratch[s] = false;
+          s += 1;
+        }
+        let r = 0;
+        while r < ArraySize(this.rules) {
+          let rule = this.rules[r];
+          if !this.scratch[rule.switchIndex] && rule.Holds(npc, distance, entry.rolls[r], env) {
+            this.scratch[rule.switchIndex] = true;
           }
-          j += 1;
+          r += 1;
+        }
+        s = 0;
+        while s < switchCount {
+          if NotEquals(this.scratch[s], entry.state[s]) {
+            entry.state[s] = this.scratch[s];
+            AnimationControllerComponent.SetAnimWrapperWeight(npc, this.switches[s], this.scratch[s] ? 1.0 : 0.0);
+          }
+          s += 1;
         }
       }
       i -= 1;

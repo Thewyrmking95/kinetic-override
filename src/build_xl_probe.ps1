@@ -23,4 +23,7 @@ Copy-Item "$root\probes\cet\oar_probe\init.lua" "$cet\init.lua" -Force
 # condition engine (redscript)
 New-Item -ItemType Directory -Force "$mod\r6\scripts" | Out-Null
 Copy-Item "$root\mod\r6\scripts\KineticOverride" "$mod\r6\scripts\" -Recurse -Force
+# rules (TweakXL)
+New-Item -ItemType Directory -Force "$mod\r6\tweaks\KineticOverride" | Out-Null
+Copy-Item "$root\probes\archivexl\KineticOverrideProbe.yaml" "$mod\r6\tweaks\KineticOverride\KineticOverrideProbe.yaml" -Force
 Get-ChildItem $mod -Recurse -File | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.FullName.Substring($mod.Length + 1) }
