@@ -497,6 +497,16 @@ function gang.stageAttach(ent, key)
             c.name = CName.new(s[2])
             local ref, how = gang.stageRef(s[3])
             c.workspotResource = ref
+            -- The component is a placed one, and added at run time it is not tied to the NPC:
+            -- its place stayed the world's origin and the NPC was sent there (seen in game).
+            -- So write the NPC's own place into it.
+            local okPlace, errPlace = pcall(function()
+                local wt = WorldTransform.new()
+                WorldTransform.SetPosition(wt, ent:GetWorldPosition())
+                WorldTransform.SetOrientation(wt, ent:GetWorldOrientation())
+                c.localTransform = wt
+            end)
+            print('[OARProbe] STAGE place written: ' .. (okPlace and 'ok' or tostring(errPlace)))
             ent:AddComponent(c)
             print('[OARProbe] STAGE component ' .. s[2] .. ' added (' .. how .. '), found: ' .. tostring(ent:FindComponentByName(CName.new(s[2])) ~= nil))
         end)
