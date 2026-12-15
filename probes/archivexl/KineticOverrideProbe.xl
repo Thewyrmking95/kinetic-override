@@ -23,7 +23,18 @@ animations:
     priority: 60
     vars: [KO_Night]
 
-  # KO_VProbe: V (female body) arm out + bent chest. Rule: night only, target player.
+  # KO_VCopy: byte copy of the game's own player_locomotion set at a new path.
+  # Control for the crash seen when KO_VProbe was switched on. No rule; CET buttons.
+  - entity:
+      - base\characters\entities\player\player_wa_fpp.ent
+      - base\characters\entities\player\player_wa_tpp.ent
+      - ep1\characters\entities\player\player_wa_fpp_ep1.ent
+      - ep1\characters\entities\player\player_wa_tpp_ep1.ent
+    set: kinetic_override\probe\v_wa_copy.anims
+    priority: 61
+    vars: [KO_VCopy]
+
+  # KO_VProbe: V (female body) arm out + bent chest. No rule for now; CET buttons.
   - entity:
       - base\characters\entities\player\player_wa_fpp.ent
       - base\characters\entities\player\player_wa_tpp.ent
