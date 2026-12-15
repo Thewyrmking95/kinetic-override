@@ -1,0 +1,26 @@
+# Combat Wounds: TEST / EXAMPLE pack for Kinetic Override (TweakXL, goes in r6\tweaks).
+#
+# This pack is one file. It has no .xl file and no animations, because it drives
+# switches the GAME already put on its fighters: gang and corpo entities carry
+# "wounded" walking and shooting sets, gated by woundedLocomotion_l_leg, _r_leg,
+# _l_arm and _r_arm. The game only turns those on for a crippled limb. These rules
+# turn them on from health instead, so hurt enemies limp and fight one-handed.
+#
+# Untested as a pack (December 2026). The switches and sets were read from
+# gang__tyger_ma.ent; other fighters are assumed to match.
+KineticOverride.rules:
+  $type: array:String
+  $value:
+    - !append-once CombatWounds.Leg
+    - !append-once CombatWounds.Arm
+
+# Half of the fighters below 45 percent health drag a leg.
+# "not crowd" keeps civilians out: they do not have these sets.
+CombatWounds.Leg.switch: n"woundedLocomotion_l_leg"
+CombatWounds.Leg.when: [ "health < 45", "chance 50", "not crowd" ]
+CombatWounds.Leg.rank: 2
+
+# The rest hold a wounded arm. Rank 1, so a fighter never gets both at once.
+CombatWounds.Arm.switch: n"woundedLocomotion_r_arm"
+CombatWounds.Arm.when: [ "health < 45", "not crowd" ]
+CombatWounds.Arm.rank: 1
