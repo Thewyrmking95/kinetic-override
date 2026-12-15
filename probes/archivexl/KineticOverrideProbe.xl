@@ -23,6 +23,16 @@ animations:
     priority: 60
     vars: [KO_Night]
 
+  # KO_VProbe: V (female body) arm out + bent chest. Rule: night only, target player.
+  - entity:
+      - base\characters\entities\player\player_wa_fpp.ent
+      - base\characters\entities\player\player_wa_tpp.ent
+      - ep1\characters\entities\player\player_wa_fpp_ep1.ent
+      - ep1\characters\entities\player\player_wa_tpp_ep1.ent
+    set: kinetic_override\probe\v_wa_arm_bend.anims
+    priority: 60
+    vars: [KO_VProbe]
+
   # KO_Ring: arm out. Rule: V between 4 m and 10 m away (two conditions at once).
   - entity:
       - base\characters\entities\citizen\citizen__lowlife_wa.ent

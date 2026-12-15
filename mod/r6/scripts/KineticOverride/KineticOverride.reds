@@ -112,7 +112,7 @@ public class KOCondition {
 
   // distance: metres from V to this NPC (negative when V is not available).
   // roll: this NPC's fixed 0-99 number for the rule, used by "chance".
-  public func Holds(npc: ref<NPCPuppet>, distance: Float, roll: Int32, env: ref<KOEnv>) -> Bool {
+  public func Holds(npc: ref<ScriptedPuppet>, distance: Float, roll: Int32, env: ref<KOEnv>) -> Bool {
     let result = false;
     switch this.kind {
       case KOKind.DistanceLess:
@@ -158,7 +158,7 @@ public class KOCondition {
     return this.negate ? !result : result;
   }
 
-  private static func HealthPercent(npc: ref<NPCPuppet>, env: ref<KOEnv>) -> Float {
+  private static func HealthPercent(npc: ref<ScriptedPuppet>, env: ref<KOEnv>) -> Float {
     return GameInstance.GetStatPoolsSystem(env.game).GetStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, true);
   }
 }
@@ -166,9 +166,11 @@ public class KOCondition {
 public class KORule {
   public let name: String;
   public let switchIndex: Int32;
+  // true: the rule is about V. false: about NPCs.
+  public let forPlayer: Bool;
   public let conditions: array<ref<KOCondition>>;
 
-  public func Holds(npc: ref<NPCPuppet>, distance: Float, roll: Int32, env: ref<KOEnv>) -> Bool {
+  public func Holds(npc: ref<ScriptedPuppet>, distance: Float, roll: Int32, env: ref<KOEnv>) -> Bool {
     for condition in this.conditions {
       if !condition.Holds(npc, distance, roll, env) {
         return false;
@@ -179,7 +181,8 @@ public class KORule {
 }
 
 public class KOTracked {
-  public let npc: wref<NPCPuppet>;
+  public let npc: wref<ScriptedPuppet>;
+  public let isPlayer: Bool;
   // One entry per switch: what we last told the game.
   public let state: array<Bool>;
   // One entry per rule: fixed random number 0-99.
@@ -201,6 +204,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
   private let rules: array<ref<KORule>>;
   private let switches: array<CName>;
   private let tracked: array<ref<KOTracked>>;
+  private let trackedPlayer: wref<ScriptedPuppet>;
   private let scratch: array<Bool>;
   private let loaded: Bool;
   private let skipped: Int32;
@@ -226,6 +230,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
       let texts = TweakDBInterface.GetStringArray(TDBID.Create(name + ".when"));
       let rule = new KORule();
       rule.name = name;
+      rule.forPlayer = Equals(TweakDBInterface.GetCName(TDBID.Create(name + ".target"), n"npc"), n"player");
       let ok = NotEquals(switchName, n"None");
       if !ok {
         FTLog("[KineticOverride] rule " + name + " skipped: no switch");
@@ -260,13 +265,20 @@ public class KineticOverrideSystem extends ScriptableSystem {
       + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " NPCs tracked";
   }
 
-  public func Register(npc: ref<NPCPuppet>) -> Void {
+  public func Register(npc: ref<ScriptedPuppet>, isPlayer: Bool) -> Void {
     this.LoadRules();
     if !IsDefined(npc) || ArraySize(this.rules) == 0 {
       return;
     }
+    if isPlayer {
+      if this.trackedPlayer == npc {
+        return;
+      }
+      this.trackedPlayer = npc;
+    }
     let entry = new KOTracked();
     entry.npc = npc;
+    entry.isPlayer = isPlayer;
     let i = 0;
     while i < ArraySize(this.switches) {
       ArrayPush(entry.state, false);
@@ -300,6 +312,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
     if env.hasPlayer {
       env.playerPos = player.GetWorldPosition();
       env.playerCombat = player.IsInCombat();
+      // V can attach before this system exists, so pick V up here as well.
+      this.Register(player, true);
     }
     env.hour = GameTime.Hours(GameInstance.GetTimeSystem(env.game).GetGameTime());
     env.rain = GameInstance.GetWeatherSystem(env.game).GetRainIntensity() > 0.0;
@@ -308,7 +322,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
     let i = ArraySize(this.tracked) - 1;
     while i >= 0 {
       let entry = this.tracked[i];
-      let npc: ref<NPCPuppet> = entry.npc;
+      let npc: ref<ScriptedPuppet> = entry.npc;
       if !IsDefined(npc) {
         ArrayErase(this.tracked, i);
       } else {
@@ -321,7 +335,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
         let r = 0;
         while r < ArraySize(this.rules) {
           let rule = this.rules[r];
-          if !this.scratch[rule.switchIndex] && rule.Holds(npc, distance, entry.rolls[r], env) {
+          if Equals(rule.forPlayer, entry.isPlayer) && !this.scratch[rule.switchIndex] && rule.Holds(npc, distance, entry.rolls[r], env) {
             this.scratch[rule.switchIndex] = true;
           }
           r += 1;
@@ -346,11 +360,11 @@ public class KineticOverrideSystem extends ScriptableSystem {
 @wrapMethod(ScriptedPuppet)
 protected cb func OnGameAttached() -> Bool {
   let result = wrappedMethod();
-  let npc = this as NPCPuppet;
-  if IsDefined(npc) {
+  let isPlayer = IsDefined(this as PlayerPuppet);
+  if isPlayer || IsDefined(this as NPCPuppet) {
     let system = KineticOverrideSystem.Get(this.GetGame());
     if IsDefined(system) {
-      system.Register(npc);
+      system.Register(this, isPlayer);
     }
   }
   return result;
