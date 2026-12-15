@@ -8,3 +8,7 @@ KineticOverride.characterDelay: 2.0
 
 # true: rules are checked and counted but no switch is ever flipped (for crash hunting).
 KineticOverride.dryRun: false
+
+# true: keep live readouts of what the engine sees, for debug tools such as the
+# Cyber Engine Tweaks probe window. Players do not need this.
+KineticOverride.debug: false

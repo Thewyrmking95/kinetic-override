@@ -338,6 +338,9 @@ public class KineticOverrideSystem extends ScriptableSystem {
   private let calls: Int32;
   // V's state as the last tick saw it, for the status line.
   private let playerState: String;
+  // With the flat KineticOverride.debug set to true, the engine keeps readouts for
+  // debug tools (PlayerState, DescribeNpc). Off by default: no work is done for them.
+  private let debug: Bool;
 
   public static func Version() -> String {
     return "0.1.0";
@@ -358,6 +361,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
     }
     this.loaded = true;
     this.dryRun = TweakDBInterface.GetBool(t"KineticOverride.dryRun", false);
+    this.debug = TweakDBInterface.GetBool(t"KineticOverride.debug", false);
+    this.playerState = " (debug off)";
     this.startTicks = CeilF(TweakDBInterface.GetFloat(t"KineticOverride.startDelay", 3.0) / 0.5);
     this.characterTicks = CeilF(TweakDBInterface.GetFloat(t"KineticOverride.characterDelay", 2.0) / 0.5);
     let names = TweakDBInterface.GetStringArray(t"KineticOverride.rules");
@@ -411,6 +416,9 @@ public class KineticOverrideSystem extends ScriptableSystem {
   // What the conditions would read for one NPC right now, for debug readouts.
   // Changes no state, so it is safe to call from outside the request queue.
   public func DescribeNpc(npc: ref<ScriptedPuppet>) -> String {
+    if !this.debug {
+      return " (debug off)";
+    }
     if !IsDefined(npc) || !npc.IsAttached() {
       return " nobody";
     }
@@ -521,6 +529,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
     if env.hasPlayer {
       // V can attach before this system exists, so pick V up here as well.
       this.Register(GetPlayer(env.game), true);
+    }
+    if env.hasPlayer && this.debug {
       this.playerState = env.DescribePlayer() + " | hour " + IntToString(env.hour) + (env.rain ? " rain" : "");
     }
     let loading = this.IsLoading(env.game);

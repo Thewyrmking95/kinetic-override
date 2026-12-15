@@ -28,6 +28,8 @@ New-Item -ItemType Directory -Force "$mod\r6\scripts" | Out-Null
 Copy-Item "$root\mod\r6\scripts\KineticOverride" "$mod\r6\scripts\" -Recurse -Force
 # rules (TweakXL)
 New-Item -ItemType Directory -Force "$mod\r6\tweaks\KineticOverride" | Out-Null
-Copy-Item "$root\mod\r6\tweaks\KineticOverride\KineticOverride.yaml" "$mod\r6\tweaks\KineticOverride\KineticOverride.yaml" -Force
+# engine settings, with the debug readouts switched on for this test install only
+$settings = [IO.File]::ReadAllText("$root\mod\r6\tweaks\KineticOverride\KineticOverride.yaml").Replace('KineticOverride.debug: false', 'KineticOverride.debug: true')
+[IO.File]::WriteAllText("$mod\r6\tweaks\KineticOverride\KineticOverride.yaml", $settings)
 Copy-Item "$root\examples\sample-pack\KineticOverrideProbe.yaml" "$mod\r6\tweaks\KineticOverride\KineticOverrideProbe.yaml" -Force
 Get-ChildItem $mod -Recurse -File | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.FullName.Substring($mod.Length + 1) }

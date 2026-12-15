@@ -166,6 +166,7 @@ Settings, in `r6\tweaks\KineticOverride\KineticOverride.yaml`:
 | `KineticOverride.startDelay` | `3.0` | Seconds to wait after loading ends. |
 | `KineticOverride.characterDelay` | `2.0` | Seconds to wait after a character attaches. |
 | `KineticOverride.dryRun` | `false` | Evaluate rules and count flips, but apply none. |
+| `KineticOverride.debug` | `false` | Keep live readouts for debug tools (the CET probe window). The engine itself never draws on screen. |
 
 Requirements: RED4ext, ArchiveXL, TweakXL, redscript. Tested with RED4ext 1.32.0,
 ArchiveXL 1.29.0, TweakXL 1.13.0, Codeware 1.22.0 and redscript 0.5.32 installed.
