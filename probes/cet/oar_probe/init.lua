@@ -449,7 +449,7 @@ end
 -- that name. If the answer changes when a switch flips, the length tells which set
 -- is supplying each clip right now (drunk walk_0 is 7.17 s, the normal one 3.10 s).
 -- The last two are weapon handling clips: they tell a fighter's action set apart.
-local clipNames = { 'idle_stand', 'walk_0', 'idle_to_walk_0', 'walk_to_idle_0', 'walk_0_up_stairs', 'sprint_0', 'ovr_equip', 'ovr_sprint' }
+local clipNames = { 'idle_stand', 'walk_0', 'idle_to_walk_0', 'walk_to_idle_0', 'walk_0_up_stairs', 'sprint_0', 'ovr_equip', 'ovr_sprint', 'ovr_idle', 'aim_ovr_idle' }
 local vClipNames = { 'fpp_idle_stand', 'fpp_walk_0', 'fpp_jog_0', 'fpp_sprint_0', 'fpp_crouch_idle' }
 local nClips, nClipsKey, vClips, vClipsKey = '', '', '', ''
 

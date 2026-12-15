@@ -32,7 +32,7 @@ Copy-Item "$root\examples\night-city-moods\NightCityMoods.yaml" "$pack\r6\tweaks
 $cet = "$mods\Kinetic Override - Test Window (dev)\bin\x64\plugins\cyber_engine_tweaks\mods\oar_probe"
 New-Item -ItemType Directory -Force $cet | Out-Null
 Copy-Item "$root\probes\cet\oar_probe\init.lua" "$cet\init.lua" -Force
-$indexDirs = @("$root\work\loco_json", "$root\work\combat_json", "$root\work\action_json") | Where-Object { Test-Path $_ }
+$indexDirs = @("$root\work\loco_json", "$root\work\combat_json", "$root\work\action_json", "$root\work\stalk_json") | Where-Object { Test-Path $_ }
 if ($indexDirs) { python "$root\src\make_clip_index.py" "$cet\clipindex.lua" @indexDirs }
 # dev only: the Combat Wounds example rides along in the test window mod
 $devTweaks = "$mods\Kinetic Override - Test Window (dev)\r6\tweaks\KineticOverride"

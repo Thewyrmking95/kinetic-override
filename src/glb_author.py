@@ -215,6 +215,27 @@ def main():
                 if "max" in oa: oa["max"] = [max(v[i] for v in vals) for i in range(3)]
     print("clips edited", clips, "rotation keys", nrot, "hips keys", ntr, "skipped (additive)", skipped)
 
+    # stamp=1.01 stretches every clip's key times by that factor. The clips then have
+    # lengths no game set has, so a clip-length lookup can name this set exactly.
+    stamp = next((float(x[6:]) for x in sys.argv[4:] if x.startswith("stamp=")), 1.0)
+    if stamp != 1.0:
+        seen = set()
+        for a in js["animations"]:
+            for s in a["samplers"]:
+                i = s["input"]
+                if i in seen:
+                    continue
+                seen.add(i)
+                ia, ibase, istride = floats(i, 1)
+                ts = []
+                for k in range(ia["count"]):
+                    t = struct.unpack_from("<f", binc, ibase + k * istride)[0] * stamp
+                    struct.pack_into("<f", binc, ibase + k * istride, t)
+                    ts.append(struct.unpack_from("<f", binc, ibase + k * istride)[0])
+                if "min" in ia: ia["min"] = [min(ts)]
+                if "max" in ia: ia["max"] = [max(ts)]
+        print("stamped", len(seen), "time tracks by", stamp)
+
     jb = json.dumps(js, separators=(",", ":")).encode()
     jb += b" " * ((4 - len(jb) % 4) % 4)
     bb = bytes(binc) + b"\0" * ((4 - len(binc) % 4) % 4)

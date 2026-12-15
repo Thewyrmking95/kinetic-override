@@ -1,0 +1,12 @@
+{
+  "about": "Layer test, not a real stance: the torso leans 30 degrees to the SIDE. Put on the weapon handling set while the walking set leans forward, the visible lean tells which set poses the upper body. For src/glb_author.py.",
+  "period": 1.3,
+  "bones": {
+    "Spine":    [["roll", 10]],
+    "Spine1":   [["roll", 20]],
+    "Spine2":   [["roll", 30]],
+    "Head":     [["roll", 0]],
+    "LeftArm":  [["roll", 0]],
+    "RightArm": [["roll", 0]]
+  }
+}
