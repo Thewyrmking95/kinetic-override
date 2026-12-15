@@ -365,8 +365,11 @@ def main():
         if ">" in hkx:
             # "a.hkx>b.hkx": a made-up clip that eases from the last pose of a into the first pose of b
             # (a recovery for packs that ship none: last slash back to the pack's idle)
-            ha, hb = (hkx_spline.decode(x) for x in hkx.split(">"))
-            F = 13
+            # "a.hkx+>b.hkx": all of a first, then the same ease, as long as a itself (a missed swing:
+            # the slash followed by its recovery)
+            whole = "+>" in hkx
+            ha, hb = (hkx_spline.decode(x) for x in hkx.replace("+>", ">").split(">"))
+            F = ha["frames"] + 1 if whole else 13
             tracks = []
             for i in range(min(len(ha["tracks"]), len(hb["tracks"]))):
                 (p0, q0), (p1, q1) = ha["tracks"][i][-1], hb["tracks"][i][0]
@@ -374,7 +377,9 @@ def main():
                 for j in range(F):
                     e = j / (F - 1); e = e * e * (3 - 2 * e)
                     row.append(([p0[c] + (p1[c] - p0[c]) * e for c in range(3)], slerp(q0, q1, e)))
-                tracks.append(row)
+                tracks.append(list(ha["tracks"][i]) + row[1:] if whole else row)
+            if whole:
+                F = len(tracks[0])
             hk = {"tracks": tracks, "frames": F, "duration": dur}
         else:
             hk = hkx_spline.decode(hkx)

@@ -6,7 +6,7 @@ $root = 'D:\Claude Modding\CP 2077\AnimReplacer'
 $bl   = 'C:\Program Files\Blender Foundation\Blender 5.0\blender.exe'
 $w    = "$root\work\blender"
 Set-Location $root
-$clips = 'melee_combo_01_p1','melee_combo_01_p2','melee_combo_01_p3','melee_combo_01_p3_recover','melee_combo_02_p1','melee_combo_02_p2','melee_combo_02_p3','melee_combo_02_p3_recover'
+$clips = 'melee_combo_01_p1','melee_combo_01_p2','melee_combo_01_p3','melee_combo_01_p3_recover','melee_combo_02_p1','melee_combo_02_p2','melee_combo_02_p3','melee_combo_02_p3_recover','melee_heavy_01_idle_to_attack','melee_heavy_01_hit_to_idle','melee_heavy_02_idle_to_attack','melee_heavy_02_hit_to_idle'
 $raw = "$root\work\katana\raw\kinetic_override\katana_test"
 $game = (Get-ChildItem "$root\work\katana\export" -Recurse -Filter 'ma_corpo_katana_action_combat.anims.glb').FullName
 $env:PYTHONPATH = "$root\src"
