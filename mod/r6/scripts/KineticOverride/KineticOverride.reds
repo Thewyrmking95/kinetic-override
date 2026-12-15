@@ -362,7 +362,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
     this.loaded = true;
     this.dryRun = TweakDBInterface.GetBool(t"KineticOverride.dryRun", false);
     this.debug = TweakDBInterface.GetBool(t"KineticOverride.debug", false);
-    this.playerState = " (debug off)";
+    this.playerState = this.debug ? " (waiting for the game world)" : " (debug off)";
     this.startTicks = CeilF(TweakDBInterface.GetFloat(t"KineticOverride.startDelay", 3.0) / 0.5);
     this.characterTicks = CeilF(TweakDBInterface.GetFloat(t"KineticOverride.characterDelay", 2.0) / 0.5);
     let names = TweakDBInterface.GetStringArray(t"KineticOverride.rules");
