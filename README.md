@@ -106,9 +106,14 @@ A group is `<category>_<body>`. Categories: `citizen`, `crowd` (the light crowd
 entities), `gang`, `corpo`, `service`, `npc` (all five together) and `player`. Bodies
 follow the game's entity names: `wa` and `ma` are the average female and male bodies,
 `mb` the big male body, and so on. An animation only fits the body it was made for, so
-there is no group that mixes bodies. The lists are plain text in `packtool\groups` and
+there is no group that mixes bodies. For example the heavier women on the street are
+`citizen_waf`, not `citizen_wa`: a walk made for `wa` skips them unless the pack also
+ships a `waf` version and targets `group:citizen_waf` with it. The lists are plain text in `packtool\groups` and
 were built from the 2.51 game files with `src\make_groups.ps1`. Named characters and
 quest-only entities are in no group: list those by path.
+
+Tested in game on 2.51: the sample set on `citizen_wa` and `crowd_wa` (63 entities)
+showed on street women within range and left a `waf` woman untouched.
 
 ### Packs for V
 
