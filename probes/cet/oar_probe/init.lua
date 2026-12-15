@@ -525,10 +525,17 @@ function gang.stagePlay(setIndex, clip)
             gang.stageAttach(ent, key)
             if gang.stage.current[key] ~= setIndex then
                 if gang.stage.current[key] then ws:StopNpcInWorkspot(ent) end
-                ws:PlayInDeviceSimple(ent, ent, false, CName.new(s[2]), CName.new(''), CName.new(''), 0.3, WorkspotSlidingBehaviour.PlayAtResourcePosition, nil)
+                -- seen in game: modes 1 with either placement value threw the NPC to the world's
+                -- origin. The mode buttons try the other ways of naming the workspot's place.
+                local m, name, none = gang.stage.mode or 1, CName.new(s[2]), CName.new('')
+                if m == 1 then ws:PlayInDeviceSimple(ent, ent, false, name, none, none, 0.0, WorkspotSlidingBehaviour.PlayAtResourcePosition, nil)
+                elseif m == 2 then ws:PlayInDeviceSimple(ent, ent, false, none, name, none, 0.0, WorkspotSlidingBehaviour.DontPlayAtResourcePosition, nil)
+                elseif m == 3 then ws:PlayInDeviceSimple(ent, ent, false, name, name, none, 0.0, WorkspotSlidingBehaviour.DontPlayAtResourcePosition, nil)
+                else ws:PlayNpcInWorkspot(ent, ent, ent, name, none, 0.3, none) end
+                print('[OARProbe] STAGE entered with mode ' .. m)
                 gang.stage.current[key] = setIndex
             end
-            table.insert(gang.stage.jobs, { id = id, clip = clip, tries = 0, set = s[1], pos = ent:GetWorldPosition(), rot = ent:GetWorldOrientation() })
+            table.insert(gang.stage.jobs, { id = id, clip = clip, tries = 0, set = s[1], ent = ent, pos = ent:GetWorldPosition(), rot = ent:GetWorldOrientation() })
             n = n + 1
         end)
         if not ok then print('[OARProbe] STAGE play failed: ' .. tostring(err)) end
@@ -552,8 +559,8 @@ function gang.stageTick()
         local j = gang.stage.jobs[i]
         j.tries = j.tries + 1
         local done = false
-        pcall(function()
-            local ent = Game.FindEntityByID(j.id)
+        local okTick, errTick = pcall(function()
+            local ent = j.ent
             if ws:IsActorInWorkspot(ent) then
                 ws:SendJumpToAnimEnt(ent, CName.new(j.clip), true)
                 local len = ent:GetAnimationControllerComponent():GetAnimationDuration(CName.new(j.clip))
@@ -569,6 +576,7 @@ function gang.stageTick()
                 done = true
             end
         end)
+        if not okTick and j.tries < 3 then print('[OARProbe] STAGE tick error: ' .. tostring(errTick)) end
         if done then
             table.remove(gang.stage.jobs, i)
         elseif j.tries > 300 then
@@ -582,6 +590,10 @@ end
 function gang.stageDraw()
     ImGui.Text('Play one clip (spawn a Tyger katana man with Calm mode ticked first):')
     if ImGui.Button('Stop the clip') then gang.stageStop() end
+    for m = 1, 4 do
+        ImGui.SameLine()
+        if ImGui.Button(((gang.stage.mode or 1) == m and '[Mode ' or 'Mode ') .. m .. ((gang.stage.mode or 1) == m and ']' or '')) then gang.stage.mode = m end
+    end
     for i, clip in ipairs(gang.stage.clips) do
         if ImGui.Button('Converted##st' .. i) then gang.stagePlay(1, clip) end
         ImGui.SameLine()
