@@ -102,6 +102,23 @@ local spawnList = {
     { 'Lowlife woman (rule: V 4 to 10 m away)', 'ep1\\characters\\entities\\citizen\\citizen__ep1_lowlife_wa.ent',  'Character.LowlifeWoman' },
 }
 
+-- Men for the Night City Moods example pack. Each has a list of record names to try,
+-- because the game names them unevenly; the first one that exists is used.
+local menList = {
+    { 'Lowlife man', 'ep1\\characters\\entities\\citizen\\citizen__ep1_lowlife_ma.ent', { 'Character.LowlifeMan', 'Character.LowlifeMale', 'Character.LowlifeWoman' } },
+    { 'Junkie man',  'ep1\\characters\\entities\\citizen\\citizen__ep1_junkie_ma.ent',  { 'Character.JunkieMale', 'Character.JunkieMan', 'Character.JunkieFemale' } },
+    { 'Creole man',  'ep1\\characters\\entities\\citizen\\citizen__ep1_creole_ma.ent',  { 'Character.CreoleMan', 'Character.CreoleMale', 'Character.CreoleWoman' } },
+}
+
+local function pickRecord(names)
+    for _, n in ipairs(names) do
+        local exists = false
+        pcall(function() exists = TweakDB:GetRecord(n) ~= nil end)
+        if exists then return n end
+    end
+    return names[#names]
+end
+
 local function setHour(h)
     local ok, err = pcall(function() Game.GetTimeSystem():SetGameTimeByHMS(h, 0, 0) end)
     say(ok and string.format('Game time set to %02d:00', h) or ('Set time failed: ' .. tostring(err)))
@@ -153,19 +170,49 @@ local function giveWeapons()
     say(msg)
 end
 
-local function spawnNpc(label, path, record)
+local function spawnNpc(label, path, record, side)
+    side = side or 0.0
     local ok, err = pcall(function()
         local pl = Game.GetPlayer()
         local pos = pl:GetWorldPosition()
         local fwd = pl:GetWorldForward()
         local t = WorldTransform.new()
-        t:SetPosition(Vector4.new(pos.x + fwd.x * 2.0, pos.y + fwd.y * 2.0, pos.z, 1.0))
+        -- two metres ahead, and "side" metres to the right so a group does not stack
+        t:SetPosition(Vector4.new(pos.x + fwd.x * 2.0 + fwd.y * side, pos.y + fwd.y * 2.0 - fwd.x * side, pos.z, 1.0))
         t:SetOrientation(pl:GetWorldOrientation())
         local id = exEntitySpawner.Spawn(path, t, 'random', TweakDBID.new(record))
         table.insert(spawned, id)
         table.insert(pending, { id = id, label = label, tries = 0 })
     end)
     say(ok and ('Spawn requested: ' .. label) or ('Spawn failed: ' .. tostring(err)))
+end
+
+-- Six men in a row (two of each kind), for rules that pick a share of characters.
+local function spawnMen()
+    local n = 0
+    for round = 1, 2 do
+        for _, m in ipairs(menList) do
+            spawnNpc(m[1], m[2], pickRecord(m[3]), (n - 2.5) * 1.2)
+            n = n + 1
+        end
+    end
+end
+
+-- Set the health of every spawned NPC, in percent, to test "health < N" rules without a fight.
+local function setSpawnedHealth(percent)
+    local done = 0
+    for _, id in ipairs(spawned) do
+        pcall(function()
+            local ent = Game.FindEntityByID(id)
+            if ent then
+                Game.GetStatPoolsSystem():RequestSettingStatPoolValue(ent:GetEntityID(), gamedataStatPoolType.Health, percent, nil, true)
+                done = done + 1
+            end
+        end)
+    end
+    local msg = string.format('Health set to %d percent on %d spawned NPCs.', percent, done)
+    print('[OARProbe] ' .. msg)
+    say(msg)
 end
 
 local function checkPending()
@@ -253,6 +300,18 @@ registerForEvent('onDraw', function()
         for _, s in ipairs(spawnList) do
             if ImGui.Button('Spawn ' .. s[1]) then spawnNpc(s[1], s[2], s[3]) end
         end
+        ImGui.Separator()
+        ImGui.Text('Night City Moods pack:')
+        if ImGui.Button('Spawn 6 men') then spawnMen() end
+        ImGui.SameLine()
+        if ImGui.Button('Hurt spawned (40%)') then setSpawnedHealth(40) end
+        ImGui.SameLine()
+        if ImGui.Button('Heal spawned') then setSpawnedHealth(100) end
+        ImGui.Text('Force a mood on the remembered NPC, whatever the rules say:')
+        npcButtons('KO_Moods_Drunk', 'Drunk')
+        npcButtons('KO_Moods_Hurt', 'Hurt')
+        npcButtons('KO_Moods_Rain', 'Rain')
+        ImGui.Separator()
         if ImGui.Button('Remove spawned NPCs') then
             for _, id in ipairs(spawned) do pcall(function() exEntitySpawner.Despawn(Game.FindEntityByID(id)) end) end
             spawned = {}

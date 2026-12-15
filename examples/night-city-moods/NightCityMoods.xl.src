@@ -1,0 +1,50 @@
+# Night City Moods: example pack for Kinetic Override, part 1 of 2 (ArchiveXL).
+#
+# This pack ships NO animation files. Every set below is one the game already
+# has: walk styles made for a few scripted characters. The pack hands them to
+# ordinary citizens and lets conditions decide who uses them, and when.
+#
+# Each of these sets has the same ten clips (idle_stand, walk_0, the slope and
+# stairs walks, walk start and stop), so they replace standing and walking only.
+# Running and turning still come from the character's normal set.
+#
+# SOURCE file: "- group:name" lines are expanded into entity paths by
+# packtool\Expand-Pack.ps1, which writes the .xl that ArchiveXL reads.
+# Lower priority number wins. WHEN a switch is on is in NightCityMoods.yaml.
+animations:
+  # Hurt: a pained walk holding the side (men), a slow hunched walk (women).
+  # Priority 58 so it wins over the other moods on the same character.
+  - entity:
+      - group:citizen_ma
+      - group:crowd_ma
+    set: base\animations\npc\generic_characters\male_average\locomotion\crowd\ma_rh_pain_crowd_locomotion.anims
+    priority: 58
+    vars: [KO_Moods_Hurt]
+  - entity:
+      - group:citizen_wa
+      - group:crowd_wa
+    set: base\animations\npc\generic_characters\female_average\locomotion\crowd\fa_old_crowd_locomotion.anims
+    priority: 58
+    vars: [KO_Moods_Hurt]
+
+  # Drunk: a stagger. The game only has this one for the average male body.
+  - entity:
+      - group:citizen_ma
+      - group:crowd_ma
+    set: base\animations\npc\generic_characters\male_average\locomotion\crowd\ma_drunk_crowd_locomotion.anims
+    priority: 59
+    vars: [KO_Moods_Drunk]
+
+  # Rain: men hug themselves against the cold, women walk with their head down.
+  - entity:
+      - group:citizen_ma
+      - group:crowd_ma
+    set: base\animations\npc\generic_characters\male_average\locomotion\crowd\ma_cold_01_crowd_locomotion.anims
+    priority: 60
+    vars: [KO_Moods_Rain]
+  - entity:
+      - group:citizen_wa
+      - group:crowd_wa
+    set: base\animations\npc\generic_characters\female_average\locomotion\crowd\fa_sad_crowd_locomotion.anims
+    priority: 60
+    vars: [KO_Moods_Rain]

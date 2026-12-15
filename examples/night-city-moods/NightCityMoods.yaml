@@ -1,0 +1,21 @@
+# Night City Moods: example pack for Kinetic Override, part 2 of 2 (TweakXL, r6\tweaks).
+# Says when each switch from NightCityMoods.xl is on.
+KineticOverride.rules:
+  $type: array:String
+  $value:
+    - !append-once NightCityMoods.Hurt
+    - !append-once NightCityMoods.Drunk
+    - !append-once NightCityMoods.Rain
+
+# Anyone below half health walks hurt.
+NightCityMoods.Hurt.switch: n"KO_Moods_Hurt"
+NightCityMoods.Hurt.when: [ "health < 50" ]
+
+# From 9 PM to 5 AM, three men in ten have had too many.
+# The roll is made once per character, so a drunk stays drunk.
+NightCityMoods.Drunk.switch: n"KO_Moods_Drunk"
+NightCityMoods.Drunk.when: [ "time 21-5", "chance 30", "not combat" ]
+
+# In the rain, half the street walks like it is raining.
+NightCityMoods.Rain.switch: n"KO_Moods_Rain"
+NightCityMoods.Rain.when: [ "rain", "chance 50", "not combat" ]
