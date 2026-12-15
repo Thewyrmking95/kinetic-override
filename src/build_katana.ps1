@@ -25,10 +25,16 @@ $env:MeshExportArgs__withMaterials = 'false'
 $glb = (Get-ChildItem "$b\export" -Recurse -Filter 'ma_corpo_katana_action_combat.anims.glb').FullName
 # three builds of the same clips, to tell faults apart in game:
 #   (main)  weapon bone of the left hand follows the sword     _old  as first built     _arms  arms left as the game has them
-$variants = @{ '' = 'hands=two'; '_old' = 'arms=copy'; '_arms' = 'keep=arms' }
+# 3:25 AM 12-15 bisect: the stretch survives every arm fix, so test the pipeline itself.
+#   (main)  two-handed conversion, clip times stretched 2 % (the stamp for the animation log)
+#   _old    ROUND TRIP: the game's own clips exported and imported again, nothing changed
+#   _arms   NO STAMP: the same conversion as main with the clip times left alone
+$variants = @{ '' = @('stamp=1.02', 'hands=two'); '_old' = $null; '_arms' = @('stamp=1.0', 'hands=two') }
 foreach ($v in $variants.Keys) {
     Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_katana_test_action$v.anims"
-    python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json" stamp=1.02 $variants[$v] | Select-String 'combo_01_p|weapon bone|bones written' | Select-Object -First 9
+    if ($null -eq $variants[$v]) { Copy-Item $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb"; continue }
+    $va = $variants[$v]
+    python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json" @va | Select-String 'combo_01_p|weapon bone|bones written' | Select-Object -First 9
 }
 
 cmd /c "`"$wk\OarWkHost.exe`" `"$game`" `"$b\raw`" `"$b\archive`" Anims 2>&1" | Select-String 'Error|Imported'

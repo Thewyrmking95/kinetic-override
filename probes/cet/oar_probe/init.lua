@@ -466,8 +466,8 @@ gang.stage = {
     sets = {
         -- name, device with one sequence per clip, device with one sequence per whole combo
         { 'New',  'kinetic_override\\stage\\ko_stage_ours.ent', 'kinetic_override\\stage\\ko_stage_ours_c.ent' },   -- arms rebuilt as the game builds them
-        { 'Old',  'kinetic_override\\stage\\ko_stage_old.ent',  'kinetic_override\\stage\\ko_stage_old_c.ent' },    -- the first conversion (arm bones copied, wrung skin)
-        { 'Arms', 'kinetic_override\\stage\\ko_stage_arms.ent', 'kinetic_override\\stage\\ko_stage_arms_c.ent' },   -- converted body, arms as the game has them
+        { 'RoundTrip', 'kinetic_override\\stage\\ko_stage_old.ent',  'kinetic_override\\stage\\ko_stage_old_c.ent' },    -- the game's clips exported and imported again, unchanged
+        { 'NoStamp', 'kinetic_override\\stage\\ko_stage_arms.ent', 'kinetic_override\\stage\\ko_stage_arms_c.ent' },   -- like New, clip times not stretched
         { 'Game', 'kinetic_override\\stage\\ko_stage_game.ent', 'kinetic_override\\stage\\ko_stage_game_c.ent' },
     },
     slow = false,   -- quarter speed, to read the poses
@@ -651,7 +651,7 @@ function gang.stageDraw()
         end
         print('[OARProbe] STAGE slow motion ' .. tostring(slow) .. ': ' .. how)
     end
-    ImGui.Text('New = fixed arms, Old = first build, Arms = game arms on converted body')
+    ImGui.Text('New = conversion, RoundTrip = game clips re-imported unchanged, NoStamp = New without the 2 % time stretch')
     for c, combo in ipairs(gang.stage.combos) do
         for s, set in ipairs(gang.stage.sets) do
             if ImGui.Button(set[1] .. '##sc' .. c .. '_' .. s) then gang.stagePlay(s, combo[2][1], combo) end
