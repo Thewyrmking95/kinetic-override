@@ -289,6 +289,25 @@ local function checkPending()
     end
 end
 
+-- Animation log, first probe. The game has no call that names the clip being played,
+-- but GetAnimationDuration(name) answers for the clip the character would get under
+-- that name. If the answer changes when a switch flips, the length tells which set
+-- is supplying each clip right now (drunk walk_0 is 7.17 s, the normal one 3.10 s).
+local clipNames = { 'idle_stand', 'walk_0', 'idle_to_walk_0', 'walk_to_idle_0', 'walk_0_up_stairs', 'sprint_0' }
+local vClipNames = { 'fpp_idle_stand', 'fpp_walk_0', 'fpp_jog_0', 'fpp_sprint_0', 'fpp_crouch_idle' }
+local nClips, nClipsKey, vClips, vClipsKey = '', '', '', ''
+
+local function clipLengths(ent, names)
+    local parts = {}
+    local ctrl = ent:GetAnimationControllerComponent()
+    if not ctrl then return ' no animation controller' end
+    for _, n in ipairs(names) do
+        local ok, d = pcall(function() return ctrl:GetAnimationDuration(CName.new(n)) end)
+        table.insert(parts, n .. ' ' .. (ok and string.format('%.2f', d) or 'err'))
+    end
+    return ' ' .. table.concat(parts, ', ')
+end
+
 registerForEvent('onOverlayOpen', function() open = true end)
 registerForEvent('onOverlayClose', function() open = false end)
 
@@ -334,6 +353,20 @@ registerForEvent('onUpdate', function()
             nState = ' gone'
         end
     end
+    -- Clip lengths, read twice a second, logged when they change.
+    if tick % 30 == 0 then
+        if lastTarget then
+            local ok, text = pcall(clipLengths, lastTarget, clipNames)
+            nClips = ok and text or ' gone'
+            local key = lastLabel .. ':' .. nClips
+            if key ~= nClipsKey then nClipsKey = key; print('[OARProbe] NCLIPS ' .. key) end
+        end
+        local okV, textV = pcall(function() return clipLengths(Game.GetPlayer(), vClipNames) end)
+        if okV then
+            vClips = textV
+            if vClips ~= vClipsKey then vClipsKey = vClips; print('[OARProbe] VCLIPS' .. vClips) end
+        end
+    end
     local o = lookedAt()
     if o then pcall(remember, o) end
 end)
@@ -347,6 +380,8 @@ registerForEvent('onDraw', function()
         if ImGui.Begin('Kinetic Override: V', true, flags) then
             ImGui.Text('Kinetic Override sees V:' .. vState)
             ImGui.Text('NPC (' .. lastLabel .. '):' .. nState)
+            if vClips ~= '' then ImGui.Text('V clip lengths:' .. vClips) end
+            if nClips ~= '' then ImGui.Text('NPC clip lengths:' .. nClips) end
         end
         ImGui.End()
     end
