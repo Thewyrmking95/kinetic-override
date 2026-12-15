@@ -34,15 +34,8 @@ animations:
     priority: 61
     vars: [KO_VCopy]
 
-  # KO_VProbe: V (female body) arm out + bent chest. No rule for now; CET buttons.
-  - entity:
-      - base\characters\entities\player\player_wa_fpp.ent
-      - base\characters\entities\player\player_wa_tpp.ent
-      - ep1\characters\entities\player\player_wa_fpp_ep1.ent
-      - ep1\characters\entities\player\player_wa_tpp_ep1.ent
-    set: kinetic_override\probe\v_wa_arm_bend.anims
-    priority: 60
-    vars: [KO_VProbe]
+  # The edited V set (KO_VProbe) is out for now: this isolates whether an untouched
+  # copy alone is enough to crash the game on load.
 
   # KO_Ring: arm out. Rule: V between 4 m and 10 m away (two conditions at once).
   - entity:
