@@ -596,7 +596,9 @@ function gang.stageTick()
                 j.started = true
                 j.tries = 0
             elseif ws:IsActorInWorkspot(j.ent) then
-                ws:SendJumpToAnimEnt(j.ent, CName.new(j.clip), gang.stage.instant)
+                -- start at once: a jump that is not instant waits until the clip in progress (the long
+                -- idle loop) has ended, which looked like "nothing happens for a while"
+                ws:SendJumpToAnimEnt(j.ent, CName.new(j.clip), true)
                 local now = j.ent:GetWorldPosition()
                 local far = math.sqrt((now.x - j.pos.x) ^ 2 + (now.y - j.pos.y) ^ 2 + (now.z - j.pos.z) ^ 2)
                 print(string.format('[OARProbe] STAGE %s jump to %s after %d ticks, NPC moved %.1f m', j.set, j.clip, j.tries, far))
@@ -632,8 +634,22 @@ function gang.stageDraw()
     local slow = ImGui.Checkbox('Slow motion', gang.stage.slow)
     if slow ~= gang.stage.slow then
         gang.stage.slow = slow
-        local okSlow, errSlow = pcall(function() Game.SetTimeDilation(slow and 0.25 or 0) end)
-        print('[OARProbe] STAGE slow motion ' .. tostring(slow) .. ': ' .. (okSlow and 'ok' or tostring(errSlow)))
+        -- the call's shape differs between game versions: try the known ones until one is accepted
+        local ways = {
+            function() local t = Game.GetTimeSystem()
+                if slow then t:SetTimeDilation(CName.new('KOStage'), 0.25) else t:UnsetTimeDilation(CName.new('KOStage')) end end,
+            function() local t = Game.GetTimeSystem()
+                if slow then t:SetTimeDilation(CName.new('KOStage'), 0.25, 9999.0, CName.new('None'), CName.new('None'))
+                else t:UnsetTimeDilation(CName.new('KOStage'), CName.new('None')) end end,
+            function() Game.SetTimeDilation(slow and '0.25' or '0') end,
+        }
+        local how = 'no call shape accepted'
+        for w, f in ipairs(ways) do
+            local okSlow, errSlow = pcall(f)
+            if okSlow then how = 'ok (way ' .. w .. ')' break end
+            how = how .. ' | ' .. tostring(errSlow)
+        end
+        print('[OARProbe] STAGE slow motion ' .. tostring(slow) .. ': ' .. how)
     end
     ImGui.Text('New = fixed arms, Old = first build, Arms = game arms on converted body')
     for c, combo in ipairs(gang.stage.combos) do

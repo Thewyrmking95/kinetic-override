@@ -110,6 +110,10 @@ def main():
     weapon_follow = "weapon=follow" in sys.argv[5:] and not keep_arms
     # arms=copy carries the arm bones over one to one, roll included (the first, faulty way; kept to compare)
     fix_arms = not keep_arms and "arms=copy" not in sys.argv[5:]
+    # hands=two puts the left hand on the sword, as the game's own clip has it (needs the fixed arms)
+    two_hands = "hands=two" in sys.argv[5:] and fix_arms
+    # where the sword is out of the left arm's reach, the weapon bone of the left hand covers the rest
+    weapon_follow = weapon_follow or two_hands
     clip_map = json.load(open(map_path, encoding="utf-8"))["clips"]
     js, binc = load(src)
     binc = bytearray(binc)
@@ -379,6 +383,7 @@ def main():
                 return qmul(pq, g_rot(i, t)), [pp[j] + r[j] for j in range(3)]
             return g_rot(i, t), g_pos(i, t)
         wl_rot, wl_pos, gap = [], [], []
+        reach_gap = []
         for A in arms:
             A["seq"] = []; A["plan"] = None
         for pas, k in [(0, k) for k in range(n if fix_arms else 0)] + [(1, k) for k in range(n)]:
@@ -415,6 +420,49 @@ def main():
                     fix_arm(arm, model, rot, pos, dir_s, arm["plan"] if pas else None, k)
                 if pas == 0:
                     continue
+                if two_hands:
+                    # The game holds a katana in both hands and, between attacks, pulls the left hand
+                    # to the sword whatever the clip says (seen in game: the whole left arm yanked a
+                    # metre to a sword that the one-handed Skyrim swing held far away). So the left
+                    # hand goes where the game's own clip has it relative to the right hand, and the
+                    # left arm is solved to reach it (elbow as a hinge, elbow side as converted).
+                    t = dur * k / (n - 1)
+                    A = arms[0]
+                    def npos(node):
+                        if node == hips:
+                            return [0.0, 0.0, 0.0]
+                        pp = npos(parent[node]); r = qrot(model[parent[node]], g_pos(node, t))
+                        return [pp[j] + r[j] for j in range(3)]
+                    gq_r, gp_r = g_world(RH, t); gq_l, gp_l = g_world(LH, t)
+                    tq = qmul(model[RH], qmul(qconj(gq_r), gq_l))
+                    r = qrot(model[RH], qrot(qconj(gq_r), sub(gp_l, gp_r)))
+                    rhp = npos(RH); S = npos(A["ar"]); hint = sub(npos(A["fo"]), S)
+                    tp = [rhp[j] + r[j] for j in range(3)]
+                    L1 = math.sqrt(sum(x * x for x in nodes[A["fo"]].get("translation", [1, 0, 0])))
+                    L2 = math.sqrt(sum(x * x for x in nodes[A["ha"]].get("translation", [1, 0, 0])))
+                    v = sub(tp, S); dist = math.sqrt(sum(x * x for x in v))
+                    reach_gap.append(max(0.0, dist - (L1 + L2) * 0.995))
+                    d = min(dist, (L1 + L2) * 0.995)
+                    nrm = unit(v)
+                    rest_fo = nodes[A["fo"]].get("rotation", ID)
+                    best = None
+                    for i in range(301):
+                        th = A["th0"] + 2.8 * i / 300
+                        g = qrot(qmul(rest_fo, axis_angle(A["h"], th)), A["b"])
+                        c = [A["a"][j] * L1 + g[j] * L2 for j in range(3)]
+                        e = abs(math.sqrt(sum(x * x for x in c)) - d)
+                        if best is None or e < best[0] - 1e-9:
+                            best = (e, th, c)
+                    th, c = best[1], unit(best[2])
+                    bend = math.sqrt(max(0.0, 1.0 - sum(c[j] * A["a"][j] for j in range(3)) ** 2))
+                    side = sub(hint, [nrm[j] * sum(hint[i] * nrm[i] for i in range(3)) for j in range(3)])
+                    if bend > 0.03 and math.sqrt(sum(x * x for x in side)) > 0.01:
+                        m = frame_to_frame(c, A["a"], nrm, hint)
+                    else:
+                        m = qmul(arc(qrot(model[A["ar"]], c), nrm), model[A["ar"]])
+                    model[A["ar"]] = m
+                    model[A["fo"]] = qmul(m, qmul(rest_fo, axis_angle(A["h"], th)))
+                    model[LH] = tq
                 for node in order:      # bones that only hold their rest pose follow the corrected arms
                     if node not in mapped:
                         model[node] = qmul(model[parent[node]], nodes[node].get("rotation", ID))
@@ -477,6 +525,9 @@ def main():
             put(WL, "rotation", add("4f", wl_rot, "VEC4"))
             put(WL, "translation", add("3f", wl_pos, "VEC3"))
             report.append("weapon bone of the left hand now sits %.2f to %.2f m from that hand" % (min(gap), max(gap)))
+        if reach_gap:
+            report.append("left hand on the sword: out of the arm's reach in %d of %d keys, by at most %.2f m" % (
+                sum(1 for x in reach_gap if x > 0.005), len(reach_gap), max(reach_gap)))
         print("%s <- %s: %.2fs, %d keys from %d Skyrim frames (%.2fs)" % (clip, os.path.basename(hkx), dur, n, F, hk["duration"]))
         for r in report:
             print("   " + r)

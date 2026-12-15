@@ -25,7 +25,7 @@ $env:MeshExportArgs__withMaterials = 'false'
 $glb = (Get-ChildItem "$b\export" -Recurse -Filter 'ma_corpo_katana_action_combat.anims.glb').FullName
 # three builds of the same clips, to tell faults apart in game:
 #   (main)  weapon bone of the left hand follows the sword     _old  as first built     _arms  arms left as the game has them
-$variants = @{ '' = 'weapon=follow'; '_old' = 'arms=copy'; '_arms' = 'keep=arms' }
+$variants = @{ '' = 'hands=two'; '_old' = 'arms=copy'; '_arms' = 'keep=arms' }
 foreach ($v in $variants.Keys) {
     Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_katana_test_action$v.anims"
     python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json" stamp=1.02 $variants[$v] | Select-String 'combo_01_p|weapon bone|bones written' | Select-Object -First 9

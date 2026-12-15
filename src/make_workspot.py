@@ -50,7 +50,8 @@ def main():
             seq["idleAnim"] = cname(idle)
             seq["loopInfinitely"] = 0
             seq["list"] = [{"HandleId": str(handle + 1 + i), "Data": {
-                "$type": "workAnimClip", "animName": cname(p), "blendOutTime": 0.1, "flags": 0,
+                # the last slash eases out into the idle (the clips carry no recovery of their own)
+                "$type": "workAnimClip", "animName": cname(p), "blendOutTime": 0.1 if i < len(parts) - 1 else 0.45, "flags": 0,
                 "id": {"$type": "workWorkEntryId", "id": next_id + 1 + i}}} for i, p in enumerate(parts)]
             items.append({"HandleId": str(handle), "Data": seq})
             handle += 1 + len(parts)
