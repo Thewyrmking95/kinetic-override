@@ -2,9 +2,9 @@
   "about": "Stalking stance: torso leaned forward and weaving, head and arms kept level, legs untouched so feet stay planted. For src/glb_author.py. Angles are model-space turns compared with the original clip.",
   "period": 1.3,
   "bones": {
-    "Spine":    [["pitch", 12], ["roll", 0, 4, 0]],
-    "Spine1":   [["pitch", 21], ["roll", 0, 7, 0]],
-    "Spine2":   [["pitch", 28], ["roll", 0, 9, 0], ["yaw", 0, 5, 90]],
+    "Spine":    [["pitch", 12], ["roll", 0, 8, 0]],
+    "Spine1":   [["pitch", 21], ["roll", 0, 14, 0]],
+    "Spine2":   [["pitch", 28], ["roll", 0, 20, 0], ["yaw", 0, 10, 90]],
     "Neck":     [["pitch", 12]],
     "Head":     [["pitch", 0]],
     "LeftArm":  [["pitch", -12]],

@@ -414,6 +414,40 @@ function gang.draw()
         end
         say(string.format('Made %d spawned NPCs hostile to V.', done))
     end
+    -- Play on demand: force a rule's switch on every spawned NPC, whatever its conditions
+    -- say. The engine only sets a switch when a rule's answer changes, so this holds
+    -- until that rule next flips for the NPC.
+    ImGui.Text('Play on demand (every spawned NPC, conditions ignored):')
+    if not gang.rules then gang.rulesRead() end
+    for i, r in ipairs(gang.rules) do
+        if ImGui.Button('Play ' .. r[1] .. '##play' .. i) then gang.play(r[1], r[2], 1.0) end
+        ImGui.SameLine()
+        if ImGui.Button('Stop##play' .. i) then gang.play(r[1], r[2], 0.0) end
+    end
+    if ImGui.Button('Refresh the play list') then gang.rulesRead() end
+end
+
+function gang.rulesRead()
+    gang.rules = {}
+    pcall(function()
+        local sys = Game.GetScriptableSystemsContainer():Get(CName.new('KineticOverride.KineticOverrideSystem'))
+        for i = 0, sys:RuleCount() - 1 do
+            if not sys:RuleForPlayer(i) then
+                table.insert(gang.rules, { tostring(sys:RuleName(i)), tostring(sys:RuleSwitch(i)) })
+            end
+        end
+    end)
+end
+
+function gang.play(rule, switch, weight)
+    local done = 0
+    for _, id in ipairs(spawned) do
+        if pcall(function()
+            AnimationControllerComponent.SetAnimWrapperWeight(Game.FindEntityByID(id), CName.new(switch), weight)
+        end) then done = done + 1 end
+    end
+    print(string.format('[OARProbe] PLAY %s switch %s weight %.0f on %d spawned', rule, switch, weight, done))
+    say(string.format('%s %s on %d spawned NPCs.', weight > 0 and 'Playing' or 'Stopped', rule, done))
 end
 
 local function checkPending()
