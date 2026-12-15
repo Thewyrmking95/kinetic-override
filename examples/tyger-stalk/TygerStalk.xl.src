@@ -21,6 +21,14 @@ animations:
   - entity:
       - base\characters\entities\gang\gang__tyger_ma.ent
       - ep1\characters\entities\gang\gang__ep1_tyger_ma.ent
+    set: kinetic_override\tyger_stalk\ma_tyger_stalk_patrol.anims
+    priority: 116
+    vars: [KO_TygerStalk]
+  # 116: only fills in what the combat walking set above lacks (sprinting), and still
+  # beats the game's patrolling set at 125.
+  - entity:
+      - base\characters\entities\gang\gang__tyger_ma.ent
+      - ep1\characters\entities\gang\gang__ep1_tyger_ma.ent
     set: kinetic_override\tyger_stalk\ma_tyger_stalk_action.anims
     priority: 124
     vars: [KO_TygerStalk]

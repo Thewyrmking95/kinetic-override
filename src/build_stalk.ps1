@@ -19,6 +19,7 @@ New-Item -ItemType Directory -Force "$b\src\$rel", "$b\export", "$b\archive\$new
 
 # 1. export the two source sets to glb
 Copy-Item "$root\work\combat\$rel\ma_gang_rifle_locomotion_combat.anims" "$b\src\$rel\"
+Copy-Item "$root\work\combat\$rel\ma_gang_rifle_locomotion_patrolling.anims" "$b\src\$rel\"
 Copy-Item "$root\work\action\$rel\ma_gang_rifle_action_combat.anims" "$b\src\$rel\"
 $env:MeshExportArgs__withMaterials = 'false'
 & "$wk\WolvenKit.CLI.exe" export "$b\src" -o "$b\export" -gp $game 2>&1 | Select-String 'Error'
@@ -27,7 +28,10 @@ $env:MeshExportArgs__withMaterials = 'false'
 # -LayerTest gives the action set a sideways lean instead (which set poses the torso?).
 # Each set is stamped with its own time stretch so the animation log can name it.
 $actionRecipe = if ($LayerTest) { 'layer-test.recipe.json' } else { 'stalk.recipe.json' }
+# The patrolling set is included because the combat walking set has no sprint: a fighter
+# who runs in a fight takes sprint_0 from the patrolling set.
 $sets = @(@('ma_gang_rifle_locomotion_combat', 'ma_tyger_stalk_locomotion', 'stalk.recipe.json', 'sway', 'stamp=1.02'),
+          @('ma_gang_rifle_locomotion_patrolling', 'ma_tyger_stalk_patrol', 'stalk.recipe.json', 'sway', 'stamp=1.04'),
           @('ma_gang_rifle_action_combat', 'ma_tyger_stalk_action', $actionRecipe, 'nosway', 'stamp=1.03'))
 foreach ($s in $sets) {
   $glb = (Get-ChildItem "$b\export" -Recurse -Filter "$($s[0]).anims.glb").FullName
