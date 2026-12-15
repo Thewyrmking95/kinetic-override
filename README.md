@@ -107,6 +107,28 @@ the repository; `src\build_xl_probe.ps1` rebuilds them.
 Interactions keep working: an NPC using a vending machine played the machine's own
 animation over a pack's walk and idle set (seen in game once, not tested further).
 
+### When two rules hold on the same character
+
+By default both switches go on and the set with the lower `priority` number in the `.xl`
+file wins. That priority is fixed when the character loads. To decide the winner in the
+rules instead, give the rules a rank:
+
+```yaml
+MyPack.Rain.rank: 2
+MyPack.Drunk.rank: 1
+```
+
+Rank 0 (the default) means the rule never yields. Among ranked rules that hold on one
+character, only those with the highest rank keep their switch on, so here a drunk man
+in the rain walks the rain walk.
+
+### Editing rules while playing
+
+With `KineticOverride.debug: true`, the test window's "Live condition editor" reads the
+rules from the engine and lets you change a rule's conditions and rank, or add a rule
+for a switch that already exists, without restarting. Edits last until the game restarts;
+"Save edits as .yaml lines" writes them in the form to paste into the pack.
+
 ### Test / example pack with no animation files: Night City Moods
 
 `examples\night-city-moods` is a complete pack that ships no animation files at all. The game

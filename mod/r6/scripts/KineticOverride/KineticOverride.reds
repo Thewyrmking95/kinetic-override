@@ -271,6 +271,9 @@ public class KORule {
   public let switchIndex: Int32;
   // true: the rule is about V. false: about NPCs.
   public let forPlayer: Bool;
+  // 0: the rule never yields. Above 0: when several ranked rules hold on one
+  // character, only those with the highest rank keep their switch on.
+  public let rank: Int32;
   public let conditions: array<ref<KOCondition>>;
 
   public func Holds(npc: ref<ScriptedPuppet>, distance: Float, roll: Int32, env: ref<KOEnv>) -> Bool {
@@ -322,6 +325,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
   private let tracked: array<ref<KOTracked>>;
   private let trackedPlayer: wref<ScriptedPuppet>;
   private let scratch: array<Bool>;
+  private let holds: array<Bool>;
   private let loaded: Bool;
   private let skipped: Int32;
   private let ticking: Bool;
@@ -374,6 +378,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
       let rule = new KORule();
       rule.name = name;
       rule.forPlayer = Equals(TweakDBInterface.GetCName(TDBID.Create(name + ".target"), n"npc"), n"player");
+      rule.rank = TweakDBInterface.GetInt(TDBID.Create(name + ".rank"), 0);
       let ok = NotEquals(switchName, n"None");
       if !ok {
         FTLog("[KineticOverride] rule " + name + " skipped: no switch");
@@ -469,6 +474,17 @@ public class KineticOverrideSystem extends ScriptableSystem {
       return "no such rule";
     }
     let parsed: array<ref<KOCondition>>;
+    let problem = this.ParseList(text, parsed);
+    if StrLen(problem) > 0 {
+      return problem;
+    }
+    this.rules[index].conditions = parsed;
+    FTLog("[KineticOverride] rule " + this.rules[index].name + " edited live: " + text);
+    return "ok";
+  }
+
+  // Reads "a; b; c" into conditions. Returns "" or what could not be read.
+  private func ParseList(text: String, out parsed: array<ref<KOCondition>>) -> String {
     let parts = StrSplit(text, ";");
     for part in parts {
       // skip pieces that are empty or only spaces (a trailing ";" for example)
@@ -488,8 +504,60 @@ public class KineticOverrideSystem extends ScriptableSystem {
         ArrayPush(parsed, condition);
       }
     }
-    this.rules[index].conditions = parsed;
-    FTLog("[KineticOverride] rule " + this.rules[index].name + " edited live: " + text);
+    return "";
+  }
+
+  public func RuleRank(index: Int32) -> Int32 {
+    if index < 0 || index >= ArraySize(this.rules) {
+      return 0;
+    }
+    return this.rules[index].rank;
+  }
+
+  // Rank decides which rule wins when several hold on one character (see KORule.rank).
+  public func SetRuleRank(index: Int32, rank: Int32) -> String {
+    if !this.debug {
+      return "editing needs KineticOverride.debug: true";
+    }
+    if index < 0 || index >= ArraySize(this.rules) {
+      return "no such rule";
+    }
+    this.rules[index].rank = rank < 0 ? 0 : rank;
+    FTLog("[KineticOverride] rule " + this.rules[index].name + " rank set live: " + IntToString(this.rules[index].rank));
+    return "ok";
+  }
+
+  // Adds a rule while playing. The switch must be one that a pack's .xl file (or the
+  // game) already put on the characters; a rule cannot add animation sets.
+  public func AddRule(name: String, switchName: String, forPlayer: Bool, rank: Int32, text: String) -> String {
+    if !this.debug {
+      return "editing needs KineticOverride.debug: true";
+    }
+    if StrLen(name) == 0 || StrLen(switchName) == 0 {
+      return "a rule needs a name and a switch";
+    }
+    for existing in this.rules {
+      if Equals(existing.name, name) {
+        return "a rule with that name exists";
+      }
+    }
+    let rule = new KORule();
+    let problem = this.ParseList(text, rule.conditions);
+    if StrLen(problem) > 0 {
+      return problem;
+    }
+    rule.name = name;
+    rule.forPlayer = forPlayer;
+    rule.rank = rank < 0 ? 0 : rank;
+    let switchCName = StringToName(switchName);
+    let index = ArrayFindFirst(this.switches, switchCName);
+    if index < 0 {
+      ArrayPush(this.switches, switchCName);
+      index = ArraySize(this.switches) - 1;
+    }
+    rule.switchIndex = index;
+    ArrayPush(this.rules, rule);
+    FTLog("[KineticOverride] rule " + name + " added live: switch " + switchName + ", when " + text);
     return "ok";
   }
 
@@ -663,10 +731,31 @@ public class KineticOverrideSystem extends ScriptableSystem {
       this.scratch[s] = false;
       s += 1;
     }
+    // Rules and switches can be added while playing: grow this character's lists to fit.
+    while ArraySize(entry.state) < switchCount {
+      ArrayPush(entry.state, false);
+    }
+    let ruleCount = ArraySize(this.rules);
+    while ArraySize(entry.rolls) < ruleCount {
+      ArrayPush(entry.rolls, RandRange(0, 100));
+    }
+    // Pass 1: which rules hold, and the highest rank among them.
+    ArrayResize(this.holds, ruleCount);
+    let topRank = 0;
     let r = 0;
-    while r < ArraySize(this.rules) {
+    while r < ruleCount {
       let rule = this.rules[r];
-      if Equals(rule.forPlayer, entry.isPlayer) && !this.scratch[rule.switchIndex] && rule.Holds(npc, distance, entry.rolls[r], env) {
+      this.holds[r] = Equals(rule.forPlayer, entry.isPlayer) && rule.Holds(npc, distance, entry.rolls[r], env);
+      if this.holds[r] && rule.rank > topRank {
+        topRank = rule.rank;
+      }
+      r += 1;
+    }
+    // Pass 2: a holding rule turns its switch on, unless it is ranked and outranked.
+    r = 0;
+    while r < ruleCount {
+      let rule = this.rules[r];
+      if this.holds[r] && (rule.rank == 0 || rule.rank == topRank) {
         this.scratch[rule.switchIndex] = true;
       }
       r += 1;

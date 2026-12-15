@@ -428,15 +428,27 @@ local function koSystem()
     return Game.GetScriptableSystemsContainer():Get(CName.new('KineticOverride.KineticOverrideSystem'))
 end
 
+-- Rules added in this session, by name: they need a full block when saved.
+local addedRules = {}
+local newRule = { name = 'MyPack.NewRule', switch = '', forPlayer = false, rank = 0, text = '', result = '' }
+
 local function editorLoad()
     local ok, err = pcall(function()
         local sys = koSystem()
+        local before = {}
+        for _, r in ipairs(editor.rules) do before[r.name] = r end
         editor.rules = {}
         for i = 0, sys:RuleCount() - 1 do
             local text = tostring(sys:RuleConditions(i))
+            local name = tostring(sys:RuleName(i))
+            local rank = sys:RuleRank(i)
+            local old = before[name]
             table.insert(editor.rules, {
-                index = i, name = tostring(sys:RuleName(i)), switch = tostring(sys:RuleSwitch(i)),
-                forPlayer = sys:RuleForPlayer(i), text = text, original = text, result = '', edited = false,
+                index = i, name = name, switch = tostring(sys:RuleSwitch(i)),
+                forPlayer = sys:RuleForPlayer(i), text = text, rank = rank, result = '',
+                -- keep the first values seen, so "edited" and Reset still refer to the pack's own
+                original = old and old.original or text, originalRank = old and old.originalRank or rank,
+                edited = old and old.edited or false,
             })
         end
         editor.loaded = true
@@ -445,10 +457,29 @@ local function editorLoad()
 end
 
 local function editorApply(r)
-    local ok, res = pcall(function() return koSystem():SetRuleConditions(r.index, r.text) end)
+    local ok, res = pcall(function()
+        local sys = koSystem()
+        local a = tostring(sys:SetRuleConditions(r.index, r.text))
+        if a ~= 'ok' then return a end
+        return tostring(sys:SetRuleRank(r.index, r.rank))
+    end)
     r.result = ok and tostring(res) or ('failed: ' .. tostring(res))
-    if r.result == 'ok' then r.edited = r.text ~= r.original end
-    print(string.format('[OARProbe] EDIT %s = [%s] : %s', r.name, r.text, r.result))
+    if r.result == 'ok' then r.edited = r.text ~= r.original or r.rank ~= r.originalRank end
+    print(string.format('[OARProbe] EDIT %s = [%s] rank %d : %s', r.name, r.text, r.rank, r.result))
+end
+
+local function editorAdd()
+    local n = newRule
+    local ok, res = pcall(function()
+        return koSystem():AddRule(n.name, n.switch, n.forPlayer, n.rank, n.text)
+    end)
+    n.result = ok and tostring(res) or ('failed: ' .. tostring(res))
+    print(string.format('[OARProbe] ADD %s switch %s %s rank %d = [%s] : %s', n.name, n.switch, n.forPlayer and 'V' or 'NPCs', n.rank, n.text, n.result))
+    if n.result == 'ok' then
+        addedRules[n.name] = true
+        editorLoad()
+        n.result = 'added'
+    end
 end
 
 -- "a; b" -> [ "a", "b" ]
@@ -466,8 +497,18 @@ local function editorSave()
                     '# Paste each line over the same line in the pack\'s rules .yaml.' }
     local n = 0
     for _, r in ipairs(editor.rules) do
-        if r.edited then
+        if addedRules[r.name] then
+            -- a rule made in game: the whole block, plus its entry in the shared list
+            table.insert(lines, '# New rule. Also add this under KineticOverride.rules / $value:')
+            table.insert(lines, '#     - !append-once ' .. r.name)
+            table.insert(lines, r.name .. '.switch: n"' .. r.switch .. '"')
+            if r.forPlayer then table.insert(lines, r.name .. '.target: n"player"') end
             table.insert(lines, r.name .. '.when: ' .. yamlList(r.text))
+            if r.rank > 0 then table.insert(lines, r.name .. '.rank: ' .. r.rank) end
+            n = n + 1
+        elseif r.edited then
+            table.insert(lines, r.name .. '.when: ' .. yamlList(r.text))
+            if r.rank ~= r.originalRank then table.insert(lines, r.name .. '.rank: ' .. r.rank) end
             n = n + 1
         end
     end
@@ -488,18 +529,59 @@ local function drawEditor()
     if ImGui.Button('Save edits as .yaml lines') then editorSave() end
     if editor.note ~= '' then ImGui.Text(editor.note) end
     ImGui.Text('Separate conditions with ";". Empty means always on.')
+    ImGui.Text('Rank: 0 = never yields. Among ranked rules that hold on a character, the highest wins.')
     for _, r in ipairs(editor.rules) do
-        ImGui.Text(string.format('%s  (switch %s, %s)%s', r.name, r.switch, r.forPlayer and 'V' or 'NPCs', r.edited and '  [edited]' or ''))
-        ImGui.PushItemWidth(420)
+        ImGui.Text(string.format('%s  (switch %s, %s)%s', r.name, r.switch, r.forPlayer and 'V' or 'NPCs',
+            addedRules[r.name] and '  [new]' or (r.edited and '  [edited]' or '')))
+        ImGui.PushItemWidth(380)
         local text = ImGui.InputText('##cond' .. r.index, r.text, 256)
         ImGui.PopItemWidth()
         if text ~= nil then r.text = text end
         ImGui.SameLine()
+        ImGui.PushItemWidth(90)
+        local rank = ImGui.InputInt('rank##' .. r.index, r.rank)
+        ImGui.PopItemWidth()
+        if rank ~= nil then r.rank = math.max(0, rank) end
+        ImGui.SameLine()
         if ImGui.Button('Apply##' .. r.index) then editorApply(r) end
         ImGui.SameLine()
-        if ImGui.Button('Reset##' .. r.index) then r.text = r.original; editorApply(r) end
+        if ImGui.Button('Reset##' .. r.index) then r.text = r.original; r.rank = r.originalRank; editorApply(r) end
         if r.result ~= '' then ImGui.SameLine(); ImGui.Text(r.result) end
     end
+    ImGui.Separator()
+    ImGui.Text('Add a rule. The switch must already exist on the characters (from a pack\'s .xl file).')
+    local n = newRule
+    ImGui.PushItemWidth(240)
+    local name = ImGui.InputText('name##new', n.name, 128)
+    if name ~= nil then n.name = name end
+    ImGui.SameLine()
+    local switch = ImGui.InputText('switch##new', n.switch, 128)
+    if switch ~= nil then n.switch = switch end
+    ImGui.PopItemWidth()
+    -- one click fills in a switch that is already in use
+    local seen = {}
+    for _, r in ipairs(editor.rules) do
+        if not seen[r.switch] then
+            seen[r.switch] = true
+            if ImGui.SmallButton(r.switch .. '##pick') then n.switch = r.switch end
+            ImGui.SameLine()
+        end
+    end
+    ImGui.Text('')
+    ImGui.PushItemWidth(380)
+    local cond = ImGui.InputText('when##new', n.text, 256)
+    ImGui.PopItemWidth()
+    if cond ~= nil then n.text = cond end
+    ImGui.PushItemWidth(90)
+    local nrank = ImGui.InputInt('rank##new', n.rank)
+    ImGui.PopItemWidth()
+    if nrank ~= nil then n.rank = math.max(0, nrank) end
+    ImGui.SameLine()
+    local forV = ImGui.Checkbox('about V##new', n.forPlayer)
+    if forV ~= nil then n.forPlayer = forV end
+    ImGui.SameLine()
+    if ImGui.Button('Add rule') then editorAdd() end
+    if n.result ~= '' then ImGui.SameLine(); ImGui.Text(n.result) end
 end
 
 registerForEvent('onOverlayOpen', function() open = true end)
