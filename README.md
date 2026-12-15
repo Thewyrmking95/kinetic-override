@@ -63,6 +63,9 @@ MyPack.VWalk.when: [ "time 20-6" ]
 | `crowd` | The character is an ambient crowd NPC | No |
 | `player_combat` | V is in combat | No |
 | `chance N` | A fixed N percent of characters | No |
+| `crouching`, `sprinting` | V's stance | No |
+| `weapon`, `melee`, `ranged` | V holds a weapon (any, melee, ranged) | No |
+| `vehicle`, `swimming` | V is in a vehicle, V is in water | No |
 | `not ...` | Inverts any condition above | No |
 
 A working sample pack is in `probes\archivexl` (`KineticOverrideProbe.xl` and `.yaml`).

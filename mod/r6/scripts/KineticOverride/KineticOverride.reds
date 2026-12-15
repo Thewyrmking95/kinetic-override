@@ -26,7 +26,15 @@ enum KOKind {
   Rain = 7,
   Crowd = 8,
   PlayerCombat = 9,
-  Chance = 10
+  Chance = 10,
+  // V's own state. Meant for rules with target player, usable in any rule.
+  Crouching = 11,
+  Sprinting = 12,
+  Weapon = 13,
+  Melee = 14,
+  Ranged = 15,
+  Vehicle = 16,
+  Swimming = 17
 }
 
 // Values that are the same for every NPC during one tick.
@@ -37,6 +45,49 @@ public class KOEnv {
   public let playerCombat: Bool;
   public let hour: Int32;
   public let rain: Bool;
+  public let crouching: Bool;
+  public let sprinting: Bool;
+  public let weapon: Bool;
+  public let melee: Bool;
+  public let ranged: Bool;
+  public let vehicle: Bool;
+  public let swimming: Bool;
+
+  // Reads V's stance, weapon and vehicle state once per tick.
+  public func ReadPlayer(player: ref<PlayerPuppet>) -> Void {
+    let board = player.GetPlayerStateMachineBlackboard();
+    if IsDefined(board) {
+      let defs = GetAllBlackboardDefs().PlayerStateMachine;
+      let locomotion = board.GetInt(defs.Locomotion);
+      this.crouching = locomotion == EnumInt(gamePSMLocomotionStates.Crouch)
+        || locomotion == EnumInt(gamePSMLocomotionStates.CrouchSprint)
+        || locomotion == EnumInt(gamePSMLocomotionStates.CrouchDodge);
+      this.sprinting = locomotion == EnumInt(gamePSMLocomotionStates.Sprint)
+        || locomotion == EnumInt(gamePSMLocomotionStates.CrouchSprint);
+      this.vehicle = board.GetInt(defs.Vehicle) != EnumInt(gamePSMVehicle.Default);
+      this.swimming = board.GetInt(defs.Swimming) != EnumInt(gamePSMSwimming.Default);
+    }
+    let held = GameInstance.GetTransactionSystem(this.game).GetItemInSlot(player, t"AttachmentSlots.WeaponRight") as WeaponObject;
+    if IsDefined(held) {
+      this.weapon = true;
+      this.melee = held.IsMelee();
+      this.ranged = held.IsRanged();
+    }
+  }
+
+  // For the status line.
+  public func DescribePlayer() -> String {
+    let text = "";
+    if this.crouching { text += " crouching"; }
+    if this.sprinting { text += " sprinting"; }
+    if this.weapon { text += " weapon"; }
+    if this.melee { text += " melee"; }
+    if this.ranged { text += " ranged"; }
+    if this.vehicle { text += " vehicle"; }
+    if this.swimming { text += " swimming"; }
+    if this.playerCombat { text += " combat"; }
+    return StrLen(text) == 0 ? " none" : text;
+  }
 }
 
 public class KOCondition {
@@ -72,6 +123,13 @@ public class KOCondition {
       if Equals(word, "rain") { c.kind = KOKind.Rain; return c; }
       if Equals(word, "crowd") { c.kind = KOKind.Crowd; return c; }
       if Equals(word, "player_combat") { c.kind = KOKind.PlayerCombat; return c; }
+      if Equals(word, "crouching") { c.kind = KOKind.Crouching; return c; }
+      if Equals(word, "sprinting") { c.kind = KOKind.Sprinting; return c; }
+      if Equals(word, "weapon") { c.kind = KOKind.Weapon; return c; }
+      if Equals(word, "melee") { c.kind = KOKind.Melee; return c; }
+      if Equals(word, "ranged") { c.kind = KOKind.Ranged; return c; }
+      if Equals(word, "vehicle") { c.kind = KOKind.Vehicle; return c; }
+      if Equals(word, "swimming") { c.kind = KOKind.Swimming; return c; }
       return null;
     }
     if extra == 1 {
@@ -131,10 +189,36 @@ public class KOCondition {
         }
         break;
       case KOKind.Combat:
-        result = Equals(npc.GetHighLevelStateFromBlackboard(), gamedataNPCHighLevelState.Combat);
+        // V has no NPC state: in a rule for V, "combat" means V is in combat.
+        if IsDefined(npc as PlayerPuppet) {
+          result = env.playerCombat;
+        } else {
+          result = Equals(npc.GetHighLevelStateFromBlackboard(), gamedataNPCHighLevelState.Combat);
+        }
         break;
       case KOKind.Alerted:
-        result = Equals(npc.GetHighLevelStateFromBlackboard(), gamedataNPCHighLevelState.Alerted);
+        result = !IsDefined(npc as PlayerPuppet) && Equals(npc.GetHighLevelStateFromBlackboard(), gamedataNPCHighLevelState.Alerted);
+        break;
+      case KOKind.Crouching:
+        result = env.crouching;
+        break;
+      case KOKind.Sprinting:
+        result = env.sprinting;
+        break;
+      case KOKind.Weapon:
+        result = env.weapon;
+        break;
+      case KOKind.Melee:
+        result = env.melee;
+        break;
+      case KOKind.Ranged:
+        result = env.ranged;
+        break;
+      case KOKind.Vehicle:
+        result = env.vehicle;
+        break;
+      case KOKind.Swimming:
+        result = env.swimming;
         break;
       case KOKind.HealthLess:
         result = KOCondition.HealthPercent(npc, env) < this.a;
@@ -235,6 +319,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
   private let loadingTicks: Int32;
   private let worldReady: Bool;
   private let calls: Int32;
+  // V's state as the last tick saw it, for the status line.
+  private let playerState: String;
 
   public static func Get(game: GameInstance) -> ref<KineticOverrideSystem> {
     return GameInstance.GetScriptableSystemsContainer(game).Get(n"KineticOverride.KineticOverrideSystem") as KineticOverrideSystem;
@@ -292,7 +378,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
   public func Describe() -> String {
     return IntToString(ArraySize(this.rules)) + " rules, " + IntToString(ArraySize(this.switches)) + " switches, "
       + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " tracked, " + IntToString(this.calls) + " switch flips" + (this.dryRun ? " (dry run: none applied)" : "")
-      + (this.worldReady ? ", world ready" : ", world NOT ready") + ", loading seen for " + IntToString(this.loadingTicks) + " ticks";
+      + (this.worldReady ? ", world ready" : ", world NOT ready") + ", loading seen for " + IntToString(this.loadingTicks) + " ticks"
+      + ", V:" + this.playerState;
   }
 
   private func Register(npc: ref<ScriptedPuppet>, isPlayer: Bool) -> Void {
@@ -350,6 +437,8 @@ public class KineticOverrideSystem extends ScriptableSystem {
     if env.hasPlayer {
       env.playerPos = player.GetWorldPosition();
       env.playerCombat = player.IsInCombat();
+      env.ReadPlayer(player);
+      this.playerState = env.DescribePlayer();
       // V can attach before this system exists, so pick V up here as well.
       this.Register(player, true);
     }
