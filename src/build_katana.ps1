@@ -23,18 +23,26 @@ Copy-Item "$root\work\action\$rel\ma_corpo_katana_action_combat.anims" "$b\src\$
 $env:MeshExportArgs__withMaterials = 'false'
 & "$wk\WolvenKit.CLI.exe" export "$b\src" -o "$b\export" -gp $game 2>&1 | Select-String 'Error'
 $glb = (Get-ChildItem "$b\export" -Recurse -Filter 'ma_corpo_katana_action_combat.anims.glb').FullName
-Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_katana_test_action.anims"
-python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json" stamp=1.02
+# three builds of the same clips, to tell faults apart in game:
+#   (main)  weapon bone of the left hand follows the sword     _old  as first built     _arms  arms left as the game has them
+$variants = @{ '' = 'weapon=follow'; '_old' = 'plain'; '_arms' = 'keep=arms' }
+foreach ($v in $variants.Keys) {
+    Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_katana_test_action$v.anims"
+    python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json" stamp=1.02 $variants[$v] | Select-String 'combo_01_p|weapon bone|bones written' | Select-Object -First 9
+}
 
 cmd /c "`"$wk\OarWkHost.exe`" `"$game`" `"$b\raw`" `"$b\archive`" Anims 2>&1" | Select-String 'Error|Imported'
 # stage workspots: play one clip on demand (converted set and the game's own, side by side)
 $ws = "$root\work\ws"
 New-Item -ItemType Directory -Force "$ws\gen", "$b\archive\kinetic_override\stage" | Out-Null
 $clips = (python -c "import json;print(' '.join(json.load(open(r'work\skyrim\map.json'))['clips']))").Split(' ')
-python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_ours.workspot.json" "$new\ma_katana_test_action.anims" idle_combat @clips
-python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_game.workspot.json" "$rel\ma_corpo_katana_action_combat.anims" idle_combat @clips
-python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_ours.ent.json" 'kinetic_override\stage\ko_stage_ours.workspot'
-python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_game.ent.json" 'kinetic_override\stage\ko_stage_game.workspot'
+Remove-Item "$ws\gen\*.json" -Force -ErrorAction SilentlyContinue
+$stages = @{ 'ours' = "$new\ma_katana_test_action.anims"; 'old' = "$new\ma_katana_test_action_old.anims"
+             'arms' = "$new\ma_katana_test_action_arms.anims"; 'game' = "$rel\ma_corpo_katana_action_combat.anims" }
+foreach ($s in $stages.Keys) {
+    python -I src\make_workspot.py "$ws\template.workspot.json" "$ws\gen\ko_stage_$s.workspot.json" $stages[$s] idle_combat @clips
+    python -I src\make_stage_ent.py "$ws\template.ent.json" "$ws\gen\ko_stage_$s.ent.json" "kinetic_override\stage\ko_stage_$s.workspot"
+}
 Get-ChildItem "$ws\gen" -Filter *.json | ForEach-Object { & "$wk\WolvenKit.CLI.exe" convert deserialize $_.FullName -o "$b\archive\kinetic_override\stage" 2>&1 | Select-String 'rror' }
 & "$wk\WolvenKit.CLI.exe" pack "$b\archive" -o "$b\out" 2>&1 | Select-String 'Error|Finished'
 Get-ChildItem "$b\archive\$new", "$b\out" | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.Name }

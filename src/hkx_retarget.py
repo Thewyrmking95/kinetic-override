@@ -102,6 +102,12 @@ def main():
     src, dst, skel_path, map_path = sys.argv[1:5]
     # stamp=1.02 stretches the converted clips a little, so their lengths name this set in the animation log
     stamp = next((float(x[6:]) for x in sys.argv[5:] if x.startswith("stamp=")), 1.0)
+    # keep=arms leaves both arms as the game animated them (test: is a fault in the arms?)
+    keep_arms = "keep=arms" in sys.argv[5:]
+    # weapon=follow moves the WeaponLeft bone (the left hand's idea of where the weapon is) so that it
+    # stays on the weapon in the right hand, as far from it as in the game's clip. Without it the two
+    # weapon bones end up half a metre apart, because the Skyrim swing is one-handed.
+    weapon_follow = "weapon=follow" in sys.argv[5:] and not keep_arms
     clip_map = json.load(open(map_path, encoding="utf-8"))["clips"]
     js, binc = load(src)
     binc = bytearray(binc)
@@ -155,7 +161,10 @@ def main():
     print("scale Skyrim units to metres %.5f (hips %.3f m, pelvis %.1f units)" % (scale, hips_h, spos[pelvis][2]))
 
     mapped = {}
+    arm_words = ("Shoulder", "Arm", "ForeArm", "Hand")
     for cb, sb, cdir, sdir in PAIRS:
+        if keep_arms and cb.startswith(("Left", "Right")) and cb.endswith(arm_words):
+            continue
         node, si = names[cb], sidx[sb]
         a = ID
         if cdir:
@@ -197,6 +206,25 @@ def main():
                     "min": [min(r[i] for r in rows) for i in range(n)], "max": [max(r[i] for r in rows) for i in range(n)]})
         return len(acc) - 1
 
+    def read(ai):
+        a = acc[ai]; v = views[a["bufferView"]]
+        w = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[a["type"]]
+        off = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        st = v.get("byteStride", 4 * w)
+        return [struct.unpack_from("<%df" % w, binc, off + i * st) for i in range(a["count"])]
+
+    def samp(ch, t, is_rot):
+        ts, vs = ch
+        if t <= ts[0]: return list(vs[0])
+        if t >= ts[-1]: return list(vs[-1])
+        i = max(j for j in range(len(ts)) if ts[j] <= t)
+        u = (t - ts[i]) / ((ts[i + 1] - ts[i]) or 1.0)
+        if is_rot:
+            return slerp(list(vs[i]), list(vs[i + 1]), u)
+        return [vs[i][j] + (vs[i + 1][j] - vs[i][j]) * u for j in range(3)]
+
+    WL, WR, LH, RH = (names[x] for x in ("WeaponLeft", "WeaponRight", "LeftHand", "RightHand"))
+
     for clip, hkx in clip_map.items():
         a = next((x for x in js["animations"] if x.get("name") == clip), None)
         if a is None:
@@ -207,6 +235,22 @@ def main():
         n = max(2, int(round(dur * 30)) + 1)
         rows = {node: [] for node in order}
         hip_rows = []; report = []
+        # the game's own keys of this clip, read before any channel is replaced
+        orig = {}
+        for c in a["channels"]:
+            s = a["samplers"][c["sampler"]]
+            orig[(c["target"]["node"], c["target"]["path"])] = ([x[0] for x in read(s["input"])], read(s["output"]))
+        def g_rot(i, t):
+            return samp(orig[(i, "rotation")], t, True) if (i, "rotation") in orig else nodes[i].get("rotation", ID)
+        def g_pos(i, t):
+            return samp(orig[(i, "translation")], t, False) if (i, "translation") in orig else nodes[i].get("translation", [0, 0, 0])
+        def g_world(i, t):   # the game's pose of this clip, from the top of the skeleton
+            if i in parent:
+                pq, pp = g_world(parent[i], t)
+                r = qrot(pq, g_pos(i, t))
+                return qmul(pq, g_rot(i, t)), [pp[j] + r[j] for j in range(3)]
+            return g_rot(i, t), g_pos(i, t)
+        wl_rot, wl_pos, gap = [], [], []
         for k in range(n):
             u = k / (n - 1) * (F - 1)
             lo = min(int(u), F - 2) if F > 1 else 0
@@ -238,7 +282,29 @@ def main():
             w = qrot(conv, qrot(inv_root, sub(pos[pelvis], pos[0])))
             w = [x * scale for x in w]
             hip_rows.append(qrot(qconj(hp_rot), w))
-            if k in (0, (n - 1) // 2, n - 1):   # where is the right hand compared with the hips?
+            if weapon_follow:
+                t = dur * k / (n - 1)
+                at = {hips: [0.0, 0.0, 0.0]}
+                for node in order:
+                    if node != hips:
+                        r = qrot(model[parent[node]], g_pos(node, t))
+                        at[node] = [at[parent[node]][j] + r[j] for j in range(3)]
+                gq_r, gp_r = g_world(WR, t); gq_l, gp_l = g_world(WL, t)
+                rel_q = qmul(qconj(gq_r), gq_l)                      # weapon bone of the left hand, seen from
+                rel_p = qrot(qconj(gq_r), sub(gp_l, gp_r))          # the weapon bone of the right hand (game)
+                nq_r = qmul(model[RH], g_rot(WR, t))
+                r = qrot(model[RH], g_pos(WR, t))
+                np_r = [at[RH][j] + r[j] for j in range(3)]
+                tq = qmul(nq_r, rel_q)
+                r = qrot(nq_r, rel_p)
+                tp = [np_r[j] + r[j] for j in range(3)]
+                q = qnorm(qmul(qconj(model[LH]), tq))
+                if wl_rot and sum(wl_rot[-1][j] * q[j] for j in range(4)) < 0:
+                    q = [-x for x in q]
+                wl_rot.append(q)
+                wl_pos.append(qrot(qconj(model[LH]), sub(tp, at[LH])))
+                gap.append(math.sqrt(sum(x * x for x in wl_pos[-1])))
+            if k in (0, (n - 1) // 2, n - 1) and RH in model:   # where is the right hand compared with the hips?
                 at = {hips: [0.0, 0.0, 0.0]}
                 for node in order:
                     if node != hips:
@@ -260,6 +326,10 @@ def main():
         for node in order:
             put(node, "rotation", add("4f", rows[node], "VEC4"))
         put(hips, "translation", add("3f", hip_rows, "VEC3"))
+        if weapon_follow:
+            put(WL, "rotation", add("4f", wl_rot, "VEC4"))
+            put(WL, "translation", add("3f", wl_pos, "VEC3"))
+            report.append("weapon bone of the left hand now sits %.2f to %.2f m from that hand" % (min(gap), max(gap)))
         print("%s <- %s: %.2fs, %d keys from %d Skyrim frames (%.2fs)" % (clip, os.path.basename(hkx), dur, n, F, hk["duration"]))
         for r in report:
             print("   " + r)

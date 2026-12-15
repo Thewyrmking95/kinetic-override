@@ -464,9 +464,18 @@ end
 -- its own, and entering it sent the NPC to the world's origin. Hence the device.
 gang.stage = {
     sets = {
-        { 'Converted', 'kinetic_override\\stage\\ko_stage_ours.ent' },
-        { 'Game',      'kinetic_override\\stage\\ko_stage_game.ent' },
+        { 'New',  'kinetic_override\\stage\\ko_stage_ours.ent' },   -- weapon bone of the left hand follows the sword
+        { 'Old',  'kinetic_override\\stage\\ko_stage_old.ent' },    -- the first conversion (arm stretched)
+        { 'Arms', 'kinetic_override\\stage\\ko_stage_arms.ent' },   -- converted body, arms as the game has them
+        { 'Game', 'kinetic_override\\stage\\ko_stage_game.ent' },
     },
+    -- whole combos: the parts are sent one after another, each when the one before has run its length
+    combos = {
+        { 'combo 01', { 'melee_combo_01_p1', 'melee_combo_01_p2', 'melee_combo_01_p3' }, { 0.53, 0.60, 0.57 } },
+        { 'combo 02', { 'melee_combo_02_p1', 'melee_combo_02_p2', 'melee_combo_02_p3' }, { 0.57, 0.70, 0.97 } },
+        { 'combo close', { 'melee_combo_close_01_p1', 'melee_combo_close_01_p2', 'melee_combo_close_01_p3' }, { 0.60, 0.77, 0.63 } },
+    },
+    later = {},
     clips = {
         'melee_combo_01_p1', 'melee_combo_01_p2', 'melee_combo_01_p3',
         'melee_combo_02_p1', 'melee_combo_02_p2', 'melee_combo_02_p3',
@@ -507,8 +516,9 @@ function gang.stageDevice(ent, key, setIndex)
     return id
 end
 
-function gang.stagePlay(setIndex, clip)
+function gang.stagePlay(setIndex, clip, chain)
     local s = gang.stage.sets[setIndex]
+    gang.stage.later = {}
     local n = 0
     for _, id in ipairs(spawned) do
         local ok, err = pcall(function()
@@ -518,7 +528,7 @@ function gang.stagePlay(setIndex, clip)
             gang.stageArm(ent, key)
             local dev = gang.stageDevice(ent, key, setIndex)
             table.insert(gang.stage.jobs, { ent = ent, key = key, dev = dev, setIndex = setIndex, set = s[1], clip = clip,
-                tries = 0, started = false, pos = ent:GetWorldPosition() })
+                tries = 0, started = false, pos = ent:GetWorldPosition(), chain = chain })
             n = n + 1
         end)
         if not ok then print('[OARProbe] STAGE play failed: ' .. tostring(err)) end
@@ -533,11 +543,26 @@ function gang.stageStop()
         gang.stage.current[tostring(id.hash)] = nil
     end
     gang.stage.jobs = {}
+    gang.stage.later = {}
     say('Stage stopped.')
 end
 
 function gang.stageTick()
     local ws = Game.GetWorkspotSystem()
+    for i = #gang.stage.later, 1, -1 do
+        local l = gang.stage.later[i]
+        if os.clock() >= l.at then
+            table.remove(gang.stage.later, i)
+            pcall(function()
+                ws:SendJumpToAnimEnt(l.ent, CName.new(l.clips[l.n]), true)
+                print(string.format('[OARProbe] STAGE %s chain part %d: %s', l.set, l.n, l.clips[l.n]))
+            end)
+            if l.clips[l.n + 1] then
+                table.insert(gang.stage.later, { ent = l.ent, set = l.set, clips = l.clips, lens = l.lens, n = l.n + 1,
+                    at = os.clock() + (l.lens[l.n] or 0.6) - 0.03 })
+            end
+        end
+    end
     for i = #gang.stage.jobs, 1, -1 do
         local j = gang.stage.jobs[i]
         j.tries = j.tries + 1
@@ -559,6 +584,10 @@ function gang.stageTick()
                 local now = j.ent:GetWorldPosition()
                 local far = math.sqrt((now.x - j.pos.x) ^ 2 + (now.y - j.pos.y) ^ 2 + (now.z - j.pos.z) ^ 2)
                 print(string.format('[OARProbe] STAGE %s jump to %s after %d ticks, NPC moved %.1f m', j.set, j.clip, j.tries, far))
+                if j.chain then
+                    table.insert(gang.stage.later, { ent = j.ent, set = j.set, clips = j.chain[2], lens = j.chain[3], n = 2,
+                        at = os.clock() + (j.chain[3][1] or 0.6) - 0.03 })
+                end
                 done = true
             end
         end)
@@ -576,11 +605,19 @@ end
 function gang.stageDraw()
     ImGui.Text('Play one clip (spawn a Tyger katana man with Calm mode ticked first):')
     if ImGui.Button('Stop the clip') then gang.stageStop() end
+    ImGui.Text('New = fixed build, Old = first build, Arms = game arms on converted body')
+    for c, combo in ipairs(gang.stage.combos) do
+        for s, set in ipairs(gang.stage.sets) do
+            if ImGui.Button(set[1] .. '##sc' .. c .. '_' .. s) then gang.stagePlay(s, combo[2][1], combo) end
+            ImGui.SameLine()
+        end
+        ImGui.Text('WHOLE ' .. combo[1])
+    end
     for i, clip in ipairs(gang.stage.clips) do
-        if ImGui.Button('Converted##st' .. i) then gang.stagePlay(1, clip) end
-        ImGui.SameLine()
-        if ImGui.Button('Game##st' .. i) then gang.stagePlay(2, clip) end
-        ImGui.SameLine()
+        for s, set in ipairs(gang.stage.sets) do
+            if ImGui.Button(set[1] .. '##st' .. i .. '_' .. s) then gang.stagePlay(s, clip) end
+            ImGui.SameLine()
+        end
         ImGui.Text(clip)
     end
 end
@@ -1022,6 +1059,7 @@ registerForEvent('onOverlayClose', function() open = false end)
 
 registerForEvent('onUpdate', function()
     tick = tick + 1
+    if #gang.stage.later > 0 then pcall(gang.stageTick) end   -- combo parts need every frame
     if tick % 6 ~= 0 then return end
     if not vLogged and tick > 600 then
         local pl = Game.GetPlayer()
