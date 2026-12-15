@@ -26,5 +26,12 @@ Copy-Item "$root\examples" "$k\examples" -Recurse
 Copy-Item "$root\README.md", "$root\LICENSE" $k
 Compress-Archive -Path "$k\*" -DestinationPath "$dist\KineticOverride-PackTool-$version.zip"
 
+# 3. Night City Moods, ready to install: the expanded .xl and its rules. No animation files.
+$p = "$stage\moods"
+New-Item -ItemType Directory -Force "$p\archive\pc\mod", "$p\r6\tweaks\KineticOverride" | Out-Null
+& "$root\packtool\Expand-Pack.ps1" -In "$root\examples\night-city-moods\NightCityMoods.xl.src" -Out "$p\archive\pc\mod\NightCityMoods.xl" | Out-Null
+Copy-Item "$root\examples\night-city-moods\NightCityMoods.yaml" "$p\r6\tweaks\KineticOverride\"
+Compress-Archive -Path "$p\*" -DestinationPath "$dist\KineticOverride-NightCityMoods-$version.zip"
+
 Remove-Item $stage -Recurse -Force
 Get-ChildItem $dist | ForEach-Object { '{0,8}  {1}' -f $_.Length, $_.Name }
