@@ -192,7 +192,7 @@ registerForEvent('onDraw', function()
         ImGui.Text('Bend switch on the remembered NPC (should bend at the chest):')
         npcButtons('KO_Probe', 'Bend (NPC)')
         ImGui.Separator()
-        ImGui.Text('V should stand 35 cm LOW all the time. Switch on = 35 cm HIGH:')
+        ImGui.Text('V stands 35 cm high at night (rule). Manual switch:')
         if ImGui.Button('V test ON') then setSwitch(Game.GetPlayer(), 'KO_VProbe', 1.0, 'V') end
         ImGui.SameLine()
         if ImGui.Button('V test OFF') then setSwitch(Game.GetPlayer(), 'KO_VProbe', 0.0, 'V') end

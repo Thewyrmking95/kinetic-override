@@ -23,10 +23,9 @@ animations:
     priority: 60
     vars: [KO_Night]
 
-  # V (female body), manual CET button only, no rule yet.
+  # V (female body). Rule: night only, target player (see the .yaml).
   # KO_VProbe: copy of player_locomotion with the whole rig raised 35 cm.
-  # (The probe archive also overrides the game's own player_locomotion with a copy
-  # sunk 35 cm, as an always-on control. That is test scaffolding, not pack practice.)
+  # V's rig is driven by control joints, so the test edit moves the whole rig.
   - entity:
       - base\characters\entities\player\player_wa_fpp.ent
       - base\characters\entities\player\player_wa_tpp.ent

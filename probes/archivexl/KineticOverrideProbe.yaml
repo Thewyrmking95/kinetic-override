@@ -8,6 +8,7 @@ KineticOverride.rules:
     - !append-once KineticOverrideProbe.Near
     - !append-once KineticOverrideProbe.Night
     - !append-once KineticOverrideProbe.Ring
+    - !append-once KineticOverrideProbe.VNight
 
 # 2. For each rule: the switch it controls and the conditions (all must hold).
 #    Conditions: "distance < N", "distance > N" (metres to V), "time H-H" (game
@@ -24,7 +25,6 @@ KineticOverrideProbe.Ring.switch: n"KO_Ring"
 KineticOverrideProbe.Ring.when: [ "distance > 4", "distance < 10" ]
 
 # A rule about V instead of NPCs: add target: n"player".
-# Not in the list above for now: switching V's test set on crashed the game.
 KineticOverrideProbe.VNight.switch: n"KO_VProbe"
 KineticOverrideProbe.VNight.target: n"player"
 KineticOverrideProbe.VNight.when: [ "time 20-6" ]
@@ -32,7 +32,7 @@ KineticOverrideProbe.VNight.when: [ "time 20-6" ]
 # Debug settings for crash hunting.
 # dryRun true: rules are checked but no switch is flipped.
 KineticOverride.dryRun: false
-# Safety margins in seconds on top of the ready flag (defaults are 3 and 2; wide here for the first run):
+# Safety margins in seconds on top of the ready flag (these are also the defaults):
 # startDelay after the loading screen ends, characterDelay after a character appears.
-KineticOverride.startDelay: 20.0
-KineticOverride.characterDelay: 5.0
+KineticOverride.startDelay: 3.0
+KineticOverride.characterDelay: 2.0
