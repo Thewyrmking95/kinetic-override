@@ -7,9 +7,9 @@ authors ship a pack, players drop it in, and the pack's animations replace the g
 own when conditions are met (who the character is, what they hold, where they are),
 without anyone editing game files or overwriting each other.
 
-**Status: working prototype for NPCs, not a release yet.** A pack made of two text
+**Status: working prototype for NPCs and V, not a release yet.** A pack made of two text
 files and an archive adds an animation set to chosen characters and plays it only while
-its conditions hold. Tested in game on 2.51. V (the player) is not supported yet.
+its conditions hold. Tested in game on 2.51 with NPCs and with a female V.
 
 ## How a pack works (Milestone 2, December 2026)
 
@@ -43,7 +43,15 @@ A pack ships no edited game files and no code:
 
 All conditions of a rule must hold. Rules that share a switch are alternatives: the
 switch is on when any of them holds. The script in `mod\r6\scripts` reads the rules,
-checks them twice a second per NPC and flips the switch when the result changes.
+checks them twice a second per character and flips the switch when the result changes.
+
+A rule applies to NPCs unless it says otherwise. Add `target` to make it apply to V only:
+
+```yaml
+MyPack.VWalk.switch: n"MyPack_VWalk"
+MyPack.VWalk.target: n"player"
+MyPack.VWalk.when: [ "time 20-6" ]
+```
 
 | Condition | Meaning | Tested in game |
 | --- | --- | --- |
@@ -58,6 +66,46 @@ checks them twice a second per NPC and flips the switch when the result changes.
 | `not ...` | Inverts any condition above | No |
 
 A working sample pack is in `probes\archivexl` (`KineticOverrideProbe.xl` and `.yaml`).
+
+Interactions keep working: an NPC using a vending machine played the machine's own
+animation over a pack's walk and idle set (seen in game once, not tested further).
+
+### Packs for V
+
+Tested on 2.51 with a female V: a set gated by a switch, turned on by a `time` rule.
+
+- Add the set to all four player entities, or it is missing in some situations:
+  `base\characters\entities\player\player_wa_fpp.ent`, `player_wa_tpp.ent`, and the
+  Phantom Liberty copies `ep1\characters\entities\player\player_wa_fpp_ep1.ent` and
+  `player_wa_tpp_ep1.ent`. Male V (`player_ma_*`) should work the same way but is untested.
+- First-person V is driven by `base\animations\player\female\body\player_locomotion.anims`
+  (priority 200, clips such as `fpp_idle_stand`, `fpp_walk_*`, `fpp_jog_*`).
+- V's rig is driven by control and IK joints (`Torso_COG_Control_JNT` and the IK joints
+  under `Root`). Rotating or moving a single arm, spine or `Hips` bone in a clip shows
+  nothing in game. The test set that worked moved every child of `Root`.
+- The game has no third-person camera, so check results in V's shadow, a mirror or
+  photo mode.
+
+### Switches are held back while the game loads
+
+Flipping a switch in the first seconds after a save loads crashes the game at random
+addresses. With flips disabled the same loads were clean 3 of 3 times, and with flips
+delayed they were clean 3 of 3 times, including more than 400 flips at once later on.
+Flips on characters that do not have the switch were always harmless.
+
+The engine therefore waits. It treats the game as loading while a save lock with the
+reason `LoadingScreen` or `MainMenu` is held (`GameInstance.IsSavingLocked`), then waits
+`startDelay` seconds after loading ends, and `characterDelay` seconds after each
+character attaches, before it flips anything on that character. With the defaults below
+three loads out of three were clean.
+
+Settings for debugging, all optional, set in any `.yaml` in `r6\tweaks`:
+
+| Flat | Default | Meaning |
+| --- | --- | --- |
+| `KineticOverride.startDelay` | `3.0` | Seconds to wait after loading ends. |
+| `KineticOverride.characterDelay` | `2.0` | Seconds to wait after a character attaches. |
+| `KineticOverride.dryRun` | `false` | Evaluate rules and count flips, but apply none. |
 
 Requirements: RED4ext, ArchiveXL, TweakXL, redscript. Tested with RED4ext 1.32.0,
 ArchiveXL 1.29.0, TweakXL 1.13.0, Codeware 1.22.0 and redscript 0.5.32 installed.
@@ -82,8 +130,9 @@ Things that cost time, so nobody repeats them:
 
 ## Still to do
 
-- V (the player), using the same rules.
-- Test the conditions marked "No" above, and add more (held weapon, stance, location).
+- Male V, and conditions meant for V (crouching, held weapon, stance).
+- Test the conditions marked "No" above, and add more (location, faction).
+- A per-character "ready" signal from the game, to replace the fixed waits after loading.
 - Rules for which clips a set must contain and how sets blend.
 - Target groups, so a pack does not have to list every entity file by hand.
 
