@@ -421,7 +421,7 @@ def main():
         if want == "source":    # MCO packs say how fast an attack should play ("...MCO_AttackSpeed|0.8")
             speed = next((float(x.rsplit("|", 1)[1]) for t, x in hk.get("notes", []) if "MCO_AttackSpeed|" in x), 1.0)
             new_dur /= speed
-        n = max(2, int(round(new_dur * 30)) + 1)
+        n = max(2, int(round(new_dur * 60)) + 1)      # 30 a second lost the fastest part of a swing (blade up to 61 deg off)
         rows = {node: [] for node in order}
         hip_rows = []; report = []
         # the game's own keys of this clip, read before any channel is replaced

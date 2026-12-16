@@ -127,6 +127,31 @@ Rank compares every rule that holds on the character, including rules from other
 and rules about unrelated animations. Leave it at 0 unless your rules fight over the
 same clips, and give rules that should run side by side the same rank.
 
+### Locked attacks
+
+During a melee attack the game's AI slides an NPC towards the target, up to about 2 m at
+3 m/s or more, and turns the NPC, on top of the clip's own root motion. Clips made for
+locked attacks (Skyrim's MCO packs, Souls-like movesets) then skate on their feet. A rule
+for NPCs can switch that off for the attacks it names, while the rule holds:
+
+```yaml
+MyPack.Katana.lock: [ "MeleeAttackLight", "MeleeAttackStrong" ]
+```
+
+The words are parts of the game's attack names, for example `Combo01MeleeAttackLight01` or
+`SingleMeleeAttackStrong02`. A locked attacker moves only as the clip's root motion says and
+can turn slowly in the wind-up, so the clips must carry the forward movement themselves.
+Tested in game on 2.51: locked attackers moved exactly as far as the clip says.
+
+A clip holds its root motion twice in the `.anims` file: in the animation itself, and as
+`motionExtraction`, which is what the game moves the NPC by. Importing a changed `.glb` with
+WolvenKit only replaces the first, so the NPC keeps the original clip's lunge.
+`src/set_root_motion.py` writes the second from the first, and its `check` mode shows where
+the two differ.
+
+An NPC right in front of the target is blocked: the clip's forward movement is dropped while the
+feet keep stepping. Attacks made to be used at close range look best almost on the spot.
+
 ### Editing rules while playing
 
 With `KineticOverride.debug: true`, the test window's "Live condition editor" reads the

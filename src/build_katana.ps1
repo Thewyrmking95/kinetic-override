@@ -33,18 +33,37 @@ $glb = (Get-ChildItem "$b\export" -Recurse -Filter 'ma_corpo_katana_action_comba
 # make the game yank the left arm at every clip boundary. NEVER stretch clip times (no stamp).
 #   (main)  two-handed conversion     _old  round trip control     _arms  one-handed conversion (as in Skyrim)
 # In-game verdict 3:58 AM 12-15: one-handed looks better, so it is the main set (the one fights use).
-$variants = @{ '' = @('weapon=follow', 'lengths=on'); '_old' = $null; '_arms' = @('weapon=follow') }
+$variants = @{ '' = @('weapon=follow', 'lengths=on'); '_old' = $null; '_arms' = @('weapon=follow'); '_move' = @('weapon=follow', 'lengths=on') }
+# _move: the pack's own forward steps as root motion (map_move.json, "motion": 1.0); main stays on the spot
 foreach ($v in $variants.Keys) {
     Copy-Item "$b\src\$rel\ma_corpo_katana_action_combat.anims" "$b\archive\$new\ma_katana_test_action$v.anims"
     if ($null -eq $variants[$v]) { Copy-Item $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb"; continue }
-    $va = $variants[$v]
-    python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$root\work\skyrim\skeleton.hkx" "$root\work\skyrim\map.json" @va | Select-String 'combo_01_p|weapon bone|bones written' | Select-Object -First 9
+    $va = $variants[$v]; $map = if ($v -eq '_move') { "$root\work\skyrim\map_move.json" } else { "$root\work\skyrim\map.json" }
+    python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$root\work\skyrim\skeleton.hkx" $map @va | Select-String 'combo_01_p|weapon bone|bones written' | Select-Object -First 9
     # standing feet hold still, the forward way goes into the root motion (src\plant_feet.py)
-    python -I src\plant_feet.py "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$b\planted.glb" "$root\work\skyrim\map.json" $glb | Select-Object -First 4
+    python -I src\plant_feet.py "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$b\planted.glb" $map $glb | Select-Object -First 4
+    # no leg may be thrown out of place on the way (a kick once went 36 cm too high)
+    python -I src\check_leg_height.py "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$b\planted.glb" $map | Select-String 'WRONG|thrown'; if ($LASTEXITCODE) { throw "legs of set '$v'" }
     Move-Item "$b\planted.glb" "$b\raw\$new\ma_katana_test_action$v.anims.glb" -Force
 }
 
 cmd /c "`"$wk\OarWkHost.exe`" `"$game`" `"$b\raw`" `"$b\archive`" Anims 2>&1" | Select-String 'Error|Imported'
+# The import leaves the game's own root motion in the file (motionExtraction, what really moves the NPC):
+# write it again from the converted clips, or he lunges like the original clip under feet that stand still.
+if (Test-Path "$b\motion") { Remove-Item "$b\motion" -Recurse -Force }
+New-Item -ItemType Directory -Force "$b\motion\in", "$b\motion\json", "$b\motion\new", "$b\motion\out" | Out-Null
+foreach ($v in $variants.Keys) { if ($variants[$v]) { Copy-Item "$b\archive\$new\ma_katana_test_action$v.anims" "$b\motion\in\" } }
+& "$wk\WolvenKit.CLI.exe" convert serialize "$b\motion\in" -o "$b\motion\json" 2>&1 | Select-String 'rror'
+foreach ($v in $variants.Keys) {
+    if ($null -eq $variants[$v]) { continue }
+    $n = "ma_katana_test_action$v.anims"; $js = (Get-ChildItem "$b\motion\json" -Recurse -Filter "$n.json").FullName
+    python -I src\set_root_motion.py $js "$b\motion\new\$n.json" "$b\raw\$new\$n.glb" "$root\work\skyrim\map.json"
+    if ($LASTEXITCODE) { throw "root motion of $n" }
+}
+& "$wk\WolvenKit.CLI.exe" convert deserialize "$b\motion\new" -o "$b\motion\out" 2>&1 | Select-String 'rror'
+$made = @(Get-ChildItem "$b\motion\out" -Recurse -Filter *.anims)
+if ($made.Count -ne 3) { throw "root motion: $($made.Count) of 3 files written back" }
+$made | ForEach-Object { Copy-Item $_.FullName "$b\archive\$new\" -Force }
 # stage workspots: play one clip on demand (converted set and the game's own, side by side)
 $ws = "$root\work\ws"
 New-Item -ItemType Directory -Force "$ws\gen", "$b\archive\kinetic_override\stage" | Out-Null

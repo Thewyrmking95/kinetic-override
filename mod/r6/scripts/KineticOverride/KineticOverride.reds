@@ -313,6 +313,8 @@ public class KORule {
   // Higher wins, 0 is the default and the lowest. When several rules hold on one
   // character, only those with the highest rank keep their switch on.
   public let rank: Int32;
+  // The rule's ".lock" flat if the pack filled it in: attacks in which the AI may not steer.
+  public let lock: TweakDBID;
   public let conditions: array<ref<KOCondition>>;
 
   public func Holds(npc: ref<ScriptedPuppet>, distance: Float, roll: Int32, env: ref<KOEnv>) -> Bool {
@@ -367,6 +369,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
   private let holds: array<Bool>;
   private let loaded: Bool;
   private let skipped: Int32;
+  private let locking: Int32;
   private let ticking: Bool;
   // Debug: with the flat KineticOverride.dryRun set to true, rules are checked but
   // no switch is ever flipped. calls counts the flips made (or skipped).
@@ -418,6 +421,13 @@ public class KineticOverrideSystem extends ScriptableSystem {
       rule.name = name;
       rule.forPlayer = Equals(TweakDBInterface.GetCName(TDBID.Create(name + ".target"), n"npc"), n"player");
       rule.rank = TweakDBInterface.GetInt(TDBID.Create(name + ".rank"), 0);
+      let lockFlat = TDBID.Create(name + ".lock");
+      // the array goes through a local: ArraySize on a call's result is 0 in game
+      let lockWords = TweakDBInterface.GetStringArray(lockFlat);
+      if !rule.forPlayer && ArraySize(lockWords) > 0 {
+        rule.lock = lockFlat;
+        this.locking += 1;
+      }
       let ok = NotEquals(switchName, n"None");
       if !ok {
         FTLog("[KineticOverride] rule " + name + " skipped: no switch");
@@ -450,7 +460,7 @@ public class KineticOverrideSystem extends ScriptableSystem {
   // For the CET probe window and the log.
   public func Describe() -> String {
     return "v" + KineticOverrideSystem.Version() + ", " + IntToString(ArraySize(this.rules)) + " rules, " + IntToString(ArraySize(this.switches)) + " switches, "
-      + IntToString(this.skipped) + " skipped, " + IntToString(ArraySize(this.tracked)) + " tracked, " + IntToString(this.calls) + " switch flips" + (this.dryRun ? " (dry run: none applied)" : "")
+      + IntToString(this.skipped) + " skipped, " + IntToString(this.locking) + " with lock, " + IntToString(ArraySize(this.tracked)) + " tracked, " + IntToString(this.calls) + " switch flips" + (this.dryRun ? " (dry run: none applied)" : "")
       + (this.worldReady ? ", world ready" : ", world NOT ready") + ", loading seen for " + IntToString(this.loadingTicks) + " ticks"
       + ", V:" + this.playerState;
   }
@@ -818,13 +828,20 @@ public class KineticOverrideSystem extends ScriptableSystem {
     }
     // Pass 2: of the rules that hold, those with the highest rank turn their switch on.
     // Rules of equal rank all stay on, and the .xl priority decides between their sets.
+    let lock: TweakDBID;
     r = 0;
     while r < ruleCount {
       let rule = this.rules[r];
       if this.holds[r] && rule.rank == topRank {
         this.scratch[rule.switchIndex] = true;
+        if TDBID.IsValid(rule.lock) {
+          lock = rule.lock;
+        }
       }
       r += 1;
+    }
+    if !this.dryRun && NotEquals(npc.koLock, lock) {
+      npc.koLock = lock;
     }
     s = 0;
     while s < switchCount {
@@ -838,6 +855,36 @@ public class KineticOverrideSystem extends ScriptableSystem {
       s += 1;
     }
   }
+}
+
+// Locked attacks. During a melee attack the game's AI slides an NPC towards its target (up to about 2 m)
+// and turns it, on top of the clip's own movement. Clips made for locked attacks, as in Skyrim's MCO packs,
+// then skate and twist on their feet. While a rule with ".lock" holds, the attacks it names (parts of the
+// game's animation feature names) move only as their clip does; he may still turn, slowly, in the wind-up.
+// Only a plain id is kept on the character: AI code can run beside the rule engine.
+@addField(ScriptedPuppet)
+public let koLock: TweakDBID;
+
+@wrapMethod(TweakAIActionAbstract)
+private final func GetSlideParams(context: ScriptExecutionContext, slideTarget: wref<GameObject>) -> ActionAnimationSlideParams {
+  let params = wrappedMethod(context, slideTarget);
+  let owner = ScriptExecutionContext.GetOwner(context) as ScriptedPuppet;
+  if IsDefined(owner) && TDBID.IsValid(owner.koLock) && IsDefined(this.m_actionRecord.AnimData()) {
+    let attack = NameToString(this.m_actionRecord.AnimData().AnimFeature());
+    let words = TweakDBInterface.GetStringArray(owner.koLock);
+    for word in words {
+      if StrContains(attack, word) {
+        params.usePositionSlide = false;
+        if Equals(this.m_actionPhase, EAIActionPhase.Startup) {
+          params.rotationSpeed = MinF(params.rotationSpeed, 120.0);
+        } else {
+          params.useRotationSlide = false;
+        }
+        break;
+      }
+    }
+  }
+  return params;
 }
 
 @wrapMethod(ScriptedPuppet)

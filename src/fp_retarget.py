@@ -195,10 +195,12 @@ class Pose:
 
 # Real time of an attack in game, from its TweakDB record (Items.Base_Katana, 2.51, attack speed 1):
 # seconds of the three phases, the moment of damage, and how fast to play the Skyrim swing.
-TIMING = {"combo": {"phases": (0.1, 0.167, 0.6), "hit": 0.14, "speed": 1.2},
-          "final": {"phases": (0.2, 0.367, 0.4), "hit": 0.21, "speed": 1.0},
-          "heavy": {"phases": (0.2, 0.367, 0.4), "hit": 0.25, "speed": 1.0},
-          "safe_": {"phases": (0.1, 0.3, 0.667), "hit": 0.14, "speed": 1.0},
+# With the test katana's attack speed of 0.85 every phase lasts 1/0.85 as long, so 1.15 here is close to
+# the speed the swing has in Skyrim.
+TIMING = {"combo": {"phases": (0.1, 0.167, 0.6), "hit": 0.14, "speed": 1.15},
+          "final": {"phases": (0.2, 0.367, 0.4), "hit": 0.21, "speed": 1.15},
+          "heavy": {"phases": (0.2, 0.367, 0.4), "hit": 0.25, "speed": 1.15},
+          "safe_": {"phases": (0.1, 0.3, 0.667), "hit": 0.14, "speed": 1.15},
           # records without phase durations: the clip runs at its own speed from its first frame, so it
           # starts late enough in the wind-up that the blade is there when the damage comes
           "crouc": {"phases": None, "hit": 0.15}, "jump_": {"phases": None, "hit": 0.10},

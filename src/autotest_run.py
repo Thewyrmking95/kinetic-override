@@ -59,12 +59,16 @@ def run(out):
 
     while running() and time.time() - t0 < 900:
         # somebody is at the PC: input that is not ours
-        try:
-            idle = float(re.findall(r"[\d.]+", d("idle"))[0])
-        except (IndexError, ValueError):
-            idle = 999.0
-        if n and time.time() - last_input > idle + 1.5:
-            if step:                                # the test has begun: its timing is lost
+        # (clock first: read after the answer, a stall of the PC in between looked like somebody's input)
+        def foreign():
+            now = time.time()
+            try:
+                return now - last_input > float(re.findall(r"[\d.]+", d("idle"))[0]) + 1.5
+            except (IndexError, ValueError):
+                return False
+        if n and foreign() and foreign():
+            idle = float((re.findall(r"[\d.]+", d("idle")) or ["999"])[0])
+            if step or os.environ.get("KO_YIELD"):   # the test has begun: its timing is lost
                 print("somebody is using the PC: stopped sending input"); break
             if idle < 15:                           # still loading: wait until the PC is free again
                 if not paused: print("somebody is using the PC: waiting"); paused = True
@@ -86,12 +90,12 @@ def run(out):
             send("focus")
         if step in ("swing_air", "defend", "fight") and rec is None:
             rec = subprocess.Popen([os.path.join(um, "bin", "um.cmd"), "win", "record", "--exe", PROC + ".exe", "--out", os.path.join(out, "take"),
-                                    "--no-audio", "--fps", "60", "--seconds", "150"], cwd=um,
+                                    "--no-audio", "--fps", "60", "--seconds", "250"], cwd=um,
                                    stdout=open(os.path.join(out, "recorder.txt"), "w"), stderr=subprocess.STDOUT)
             print("recorder started at", time.strftime("%H:%M:%S"))
             nxt = time.time() + 3; n = 0
         if step in ("swing_air", "fight") and time.time() > nxt:
-            k = n % 7 if step == "swing_air" else n % 3; n += 1
+            k = n % (3 if os.environ.get("KO_SHORT") else 7) if step == "swing_air" else n % 3; n += 1
             if k in (3, 4, 5, 6):                   # two heavies, then sprint, crouch and jump attacks
                 for c in {3: ["mdown 640 360", "sleep 900", "mup", "sleep 850", "mdown 640 360", "sleep 900", "mup"],
                           4: ["key 0x57 down", "key 0xA0 down", "sleep 1100", "click 640 360", "sleep 500", "key 0xA0 up", "key 0x57 up"],
@@ -104,7 +108,9 @@ def run(out):
                     send("click 640 360"); send("sleep 380")
                 nxt = time.time() + 1.8
             elif k == 1:                            # heavy: hold and let go
-                send("mdown 640 360"); send("sleep 900"); send("mup"); nxt = time.time() + 1.8
+                for c in ("mdown 640 360", "sleep 900", "mup", "sleep 350", "mdown 640 360", "sleep 900", "mup"):
+                    send(c)                         # two in a row: the second must begin before the first has run out
+                nxt = time.time() + 1.8
             else:                                   # block
                 send("mdown 640 360 right"); send("sleep 1000"); send("mup right"); nxt = time.time() + 1.2
         if step == "done":
