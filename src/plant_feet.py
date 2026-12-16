@@ -86,9 +86,11 @@ class Sole:
                 self.toe[S] = qmul(qconj(p.local(t)[0]), rest.local(t)[0])
                 print("%s foot: %.0f deg off level in the idle, taken out of every clip" % (S, math.degrees(math.acos(min(1.0, u[1])))))
 
-    def turn(self, p, S, level=0.0):
-        """World rotation of the foot, corrected; level 0..1 also lays a nearly flat foot flat."""
-        q = qmul(p.world(self.g.idx[S + "Foot"])[0], self.fix[S])
+    def turn(self, p, S, level=0.0, fixed=False):
+        """World rotation of the foot, corrected (fixed: the pose has the correction already); level 0..1 also
+        lays a nearly flat foot flat."""
+        q = p.world(self.g.idx[S + "Foot"])[0]
+        if not fixed: q = qmul(q, self.fix[S])
         if level > 0:
             u = qrot(q, self.up[S]); off = math.degrees(math.acos(max(-1.0, min(1.0, u[1]))))
             k = level * max(0.0, min(1.0, (35.0 - off) / 15.0))
@@ -146,12 +148,46 @@ def roll_of(d, along):
     return (r + 180.0) % 360.0 - 180.0
 
 
-def unwring(g, S, thigh, shin, foot, firm, easy=40.0, most=58.0):
+class Ankle:
+    """How a foot is turned against its shin, from the rest pose: yaw (toes out +, in -, about the shin),
+    pitch (toes up +) and tilt. A real ankle hardly yaws, hip and knee do that; Skyrim clips yaw it up to
+    77 deg, the game's own katana clips stay within about 25 nearly all the time. RANGE is their usual range."""
+    RANGE = ((-24.0, 22.0), (-27.0, 37.0), (-30.0, 13.0))
+
+    def __init__(self, g, S):
+        rest = Pose(g, {}, 0.0); qk, K = rest.world(g.idx[S + "Leg"]); qf, F = rest.world(g.idx[S + "Foot"]); T = rest.world(g.idx[S + "ToeBase"])[1]
+        inv = qconj(qk); self.down = unit(qrot(inv, sub(F, K))); t = qrot(inv, [T[0] - F[0], 0.0, T[2] - F[2]]); k = dot(t, self.down)
+        self.toe = unit([t[i] - k * self.down[i] for i in range(3)]); self.side = cross3(self.down, self.toe)
+        self.rest = qmul(inv, qf); self.m = 1.0 if S == "Left" else -1.0
+
+    def angles(self, local):
+        d = qmul(local, qconj(self.rest)); d = d if d[3] >= 0 else [-x for x in d]
+        c = dot(d[:3], self.down); l = math.hypot(c, d[3]) or 1.0; tw = [self.down[i] * c / l for i in range(3)] + [d[3] / l]
+        sw = qmul(d, qconj(tw)); sw = sw if sw[3] >= 0 else [-x for x in sw]
+        a = 2 * math.degrees(math.acos(min(1.0, sw[3]))); n = norm(sw[:3]) or 1.0
+        return (2 * math.degrees(math.atan2(c, d[3])) * self.m, a * dot(sw[:3], self.side) / n, a * dot(sw[:3], self.toe) / n * self.m)
+
+    def build(self, yaw, pitch, tilt):
+        v = [self.side[i] * pitch + self.toe[i] * tilt * self.m for i in range(3)]; a = math.radians(norm(v)) / 2; u = unit(v) if a > 1e-6 else [1.0, 0.0, 0.0]
+        y = math.radians(yaw * self.m) / 2
+        return qmul(qmul([x * math.sin(a) for x in u] + [math.cos(a)], [x * math.sin(y) for x in self.down] + [math.cos(y)]), self.rest)
+
+    def eased(self, local):
+        """The same turn, brought back into the usual range (a tenth of what is over stays, so nothing stops dead)."""
+        y, p, t = [lo + 0.1 * (x - lo) if x < lo else hi + 0.1 * (x - hi) if x > hi else x for x, (lo, hi) in zip(self.angles(local), self.RANGE)]
+        return self.build(0.35 * y, p, 0.6 * t)      # nothing holds a foot in the air sideways: it points where the shin does
+
+
+def unwring(g, S, thigh, shin, foot, firm, loose, up, end=None, easy=40.0, most=58.0):
     """Keep the thigh from being wrung. Skyrim rolls a thigh half round in a kick and hides it with twist bones;
     here the skin follows the one thigh bone (the game's own katana clips stay within about 65 deg), so the leg
     looked like a noodle. The whole leg is turned about the line from hip to ankle: the ankle keeps its place
     and the knee its bend. The cheapest path through the clip keeps the roll small, the knee near where it was
-    and the turning even. thigh, shin, foot: local rotations per key; a standing foot keeps its direction."""
+    and the turning even. thigh, shin, foot: local rotations per key; a standing foot keeps its direction, and
+    the leg above it turns so that the ankle is not wrung either. What is left there the foot pivots on the floor
+    (up: the world's up seen from the hips); a foot in the air is brought into the ankle's range. See Ankle.
+    end: the turn the following clip starts with, so the leg does not jump where a kick is cut in two."""
+    ankle = Ankle(g, S); lo, hi = ankle.RANGE[0]
     n = len(thigh); u, k, f = (g.idx[S + x] for x in ("UpLeg", "Leg", "Foot"))
     o1, o2 = g.nodes[k]["translation"], g.nodes[f]["translation"]; along = unit(o1)
     rest = qconj(g.nodes[u].get("rotation", [0.0, 0.0, 0.0, 1.0])); STEP = 5; N = 360 // STEP
@@ -161,10 +197,11 @@ def unwring(g, S, thigh, shin, foot, firm, easy=40.0, most=58.0):
     angle = [(j * STEP + 180) % 360 - 180 for j in range(N)]; reach = 8; cost, back = None, []
     for i in range(n):
         bent = 1.0 - abs(dot(unit(qrot(thigh[i], o1)), lines[i])) ** 2       # how far the knee stands off that line
-        here = []
+        here = []; whole = qmul(qmul(thigh[i], shin[i]), foot[i])
         for a in angle:
-            roll = abs(roll_of(qmul(rest, qmul(spin(lines[i], a), thigh[i])), along))
-            here.append((max(0.0, roll - easy) / 8.0) ** 2 + 6.0 * (max(0.0, roll - most) / 8.0) ** 2
+            turned = qmul(spin(lines[i], a), thigh[i]); roll = abs(roll_of(qmul(rest, turned), along))
+            yaw = ankle.angles(qmul(qconj(qmul(turned, shin[i])), whole))[0] if firm[i] > 0.05 else 0.0
+            here.append(firm[i] * (max(0.0, yaw - hi + 4.0, lo + 4.0 - yaw) / 8.0) ** 2 + (max(0.0, roll - easy) / 8.0) ** 2 + 6.0 * (max(0.0, roll - most) / 8.0) ** 2
                         + (0.02 + 0.5 * bent + 0.10 * firm[i]) * (a / 10.0) ** 2)
         if cost is None: cost = here; continue
         new, bk = [], []
@@ -172,6 +209,8 @@ def unwring(g, S, thigh, shin, foot, firm, easy=40.0, most=58.0):
             c, m = min((cost[(j + q) % N] + 0.12 * q * q, (j + q) % N) for q in range(-reach, reach + 1))
             new.append(c + here[j]); bk.append(m)
         cost = new; back.append(bk)
+    if end is not None:
+        cost = [c + 5.0 * abs((angle[j] - end + 180) % 360 - 180) for j, c in enumerate(cost)]
     j = min(range(N), key=lambda x: cost[x]); path = [j]
     for bk in reversed(back):
         j = bk[j]; path.append(j)
@@ -180,13 +219,24 @@ def unwring(g, S, thigh, shin, foot, firm, easy=40.0, most=58.0):
         while turn[i] - turn[i - 1] > 180: turn[i] -= 360
         while turn[i] - turn[i - 1] < -180: turn[i] += 360
     turn = smooth(turn, 2)
+    kept = []; pivot = []
     for i in range(n):
-        if abs(turn[i]) < 0.01: continue
-        t = spin(lines[i], turn[i]); new = qmul(t, thigh[i])
-        kept = qmul(qconj(qmul(new, shin[i])), qmul(qmul(thigh[i], shin[i]), foot[i]))      # same direction as before
-        if sum(a * b for a, b in zip(kept, foot[i])) < 0: kept = [-x for x in kept]
-        foot[i] = qnorm([x + (y - x) * firm[i] for x, y in zip(foot[i], kept)]); thigh[i] = qnorm(new)
-    return max(abs(x) for x in turn)
+        whole = qmul(qmul(thigh[i], shin[i]), foot[i]); thigh[i] = qnorm(qmul(spin(lines[i], turn[i]), thigh[i]))
+        inv = qconj(qmul(thigh[i], shin[i])); kept.append((inv, whole))      # whole: the direction the foot had
+        def over(a):
+            y = ankle.angles(qmul(inv, qmul(spin(up[i], a), whole)))[0]; return max(0.0, y - hi, lo - y)
+        pivot.append(min(range(-60, 61, 2), key=lambda a: over(a) + 0.02 * abs(a)) if firm[i] > 0.05 else None)
+    known = [i for i in range(n) if pivot[i] is not None]
+    for i in range(n):                          # in the air: on the way from one standing turn to the next
+        if pivot[i] is None: pivot[i] = pivot[min(known, key=lambda k: abs(k - i))] if known else 0.0
+    pivot = smooth([float(x) for x in pivot], 8)
+    for i in range(n):
+        stand = qmul(kept[i][0], qmul(spin(up[i], pivot[i]), kept[i][1])); air = ankle.eased(foot[i])
+        if sum(a * b for a, b in zip(stand, air)) < 0: air = [-x for x in air]
+        f = qnorm([x + (y - x) * firm[i] for x, y in zip(air, stand)]); e = ankle.eased(f)     # lifting off: no tipping over
+        if sum(a * b for a, b in zip(f, e)) < 0: e = [-x for x in e]
+        foot[i] = qnorm([x + (y - x) * loose[i] for x, y in zip(f, e)])
+    return pivot, turn[0]
 
 
 def calm(keys, source, limit=32.0):
@@ -274,7 +324,7 @@ def pack_motion(spec, dur, share):
     return lambda t: (at(min(t1, t0 + t * k)) - at(t0)) * 0.0143 * share
 
 
-def plant(g, clip, sole, travel=True, end_at=None, motion=None, carry_in=0.0):
+def plant(g, clip, sole, travel=True, end_at=None, motion=None, carry_in=0.0, after=None):
     a, ch, dur = g.clip(clip)
     n = max(3, int(round(dur * FPS)) + 1); dt = dur / (n - 1)
     hips, ref = g.idx["Hips"], g.idx["reference_joint"]
@@ -354,31 +404,42 @@ def plant(g, clip, sole, travel=True, end_at=None, motion=None, carry_in=0.0):
         rows.setdefault((hips, "translation"), []).append(tuple(p.local_of(hips, hq, add3(hw, shift))[1]))
         old = first_ref(ch, ref)
         rows.setdefault((ref, "translation"), []).append((old[0] - R[i][0], old[1], old[2] - R[i][1]))
-        for S in toe:
-            F = p.world(g.idx[S + "Foot"])[1]
-            x, z, up, firm = track[S][i]
+    base = {S: [(p.world(g.idx[S + "Foot"])[1], sole.turn(p, S, track[S][i][3], True)) for i, p in enumerate(poses)] for S in toe}
+    ti = {S: g.idx[S + "ToeBase"] for S in toe}
+    for S in toe:
+        rows[(ti[S], "rotation")] = [tuple(qnorm(qmul(p.local(ti[S])[0], sole.toe[S]))) for p in poses]
+    def legs_for(S, pivot):
+        """Thigh, shin and foot per key with the foot on its track. pivot: degrees a standing foot turns on its ball."""
+        out = ([], [], [])
+        for i, p in enumerate(poses):
+            F, fq = base[S][i]; x, z, up, firm = track[S][i]
             t = [x - R[i][0], F[1], z - R[i][1] - C[i]]
-            fq = sole.turn(p, S, firm)
+            a = math.radians(pivot[i] * min(1.0, 3.0 * firm)) / 2
+            if abs(a) > 1e-4:
+                q = [0.0, math.sin(a), 0.0, math.cos(a)]; ball = qrot(fq, sole.pts[S][1])
+                new = qrot(q, ball); t = [t[0] + ball[0] - new[0], t[1], t[2] + ball[2] - new[2]]; fq = qmul(q, fq)
             under_ = sole.lowest(S, fq, t)
             if under_ < up:                 # never below the floor, and over it while stepping
                 t[1] += up - under_
             else:                           # a standing foot rests on the floor, it does not hover
                 t[1] -= min(under_ - up, 0.05) * firm
-            p.set_world(g.idx[S + "Foot"], fq, F)
-            legs = move_foot(p, g, S, t)
-            ti = g.idx[S + "ToeBase"]
-            rows.setdefault((ti, "rotation"), []).append(tuple(qnorm(qmul(p.local(ti)[0], sole.toe[S]))))
-            for b in ("UpLeg", "Leg", "Foot"):
-                ni = g.idx[S + b]
-                rows.setdefault((ni, "rotation"), []).append(tuple(qnorm(legs.get(ni) or p.local(ni)[0])))
+            p.set_world(g.idx[S + "Foot"], fq, F); legs = move_foot(p, g, S, t)
+            for keys, b in zip(out, ("UpLeg", "Leg", "Foot")):
+                ni = g.idx[S + b]; keys.append(list(qnorm(legs.get(ni) or p.local(ni)[0])))
+        return out
+    ups = [unit(qrot(qconj(p.world(hips)[0]), UP)) for p in poses]
+    began = {}
     for S in toe:
-        leg = [[list(q) for q in rows[(g.idx[S + b], "rotation")]] for b in ("UpLeg", "Leg", "Foot")]
-        unwring(g, S, *leg, [min(1.0, 3.0 * x[3]) for x in track[S]])
+        pivot = [0.0] * n; stand = [min(1.0, 3.0 * x[3]) for x in track[S]]
+        for _ in range(3):          # what the ankle cannot take the foot turns on the floor, around its ball
+            leg = legs_for(S, pivot); more, began[S] = unwring(g, S, *leg, stand, [min(1.0, max(0.0, u - 0.03) / 0.06 + max(0.0, f[1] - 0.17) / 0.08) for u, f in zip(under[S], ank[S])], ups, (after or {}).get(S))
+            if max(abs(x) for x in more) < 1.0: break
+            pivot = [a + b for a, b in zip(pivot, more)]
         for b, keys in zip(("UpLeg", "Leg", "Foot"), leg): rows[(g.idx[S + b], "rotation")] = [tuple(q) for q in keys]
     for ni in legs_:
         rows[(ni, "rotation")] = calm(rows[(ni, "rotation")], own[ni])
     put(g, a, rows, dur, n)
-    return math.hypot(*R[-1]), -R[-1][1]
+    return math.hypot(*R[-1]), -R[-1][1], began
 
 
 def first_ref(ch, ref):
@@ -393,12 +454,19 @@ def main():
     start = {}
     for clip in clips:
         h = Pose(g, g.clip(clip)[1], 0.0).world(g.idx["Hips"])[1]; start[clip] = (h[0], h[2])
-    for clip in clips:
+    began = {}; order = []          # the following clip first: its first pose is what the one before must end in
+    def line_up(clip, path=()):
+        if clip in order or clip in path: return
+        if nxt.get(clip) in clips: line_up(nxt[clip], path + (clip,))
+        order.append(clip)
+    for clip in clips: line_up(clip)
+    for clip in order:
         share = cfg.get("motion")       # share of the pack's own forward movement, e.g. 1.0; without it: off the feet
         dur = g.clip(clip)[2]
-        far, fwd = plant(g, clip, sole, travel=clip != idle, end_at=None if clip == idle else start[nxt.get(clip, idle)],
+        far, fwd, began[clip] = plant(g, clip, sole, travel=clip != idle, end_at=None if clip == idle else start[nxt.get(clip, idle)],
                          motion=None if share is None or clip == idle else pack_motion(clips[clip], dur, share),
-                         carry_in=cfg.get("carry", {}).get(clip, 0.0))
+                         carry_in=cfg.get("carry", {}).get(clip, 0.0),
+                         after=began.get(nxt.get(clip)))
         print("%s: root moves %.2f m, forward %.2f m" % (clip, far, fwd))
     if len(sys.argv) > 4 and idle in clips:
         breathe(g, idle, Game(sys.argv[4]))

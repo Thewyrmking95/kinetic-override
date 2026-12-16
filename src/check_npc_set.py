@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fp_retarget import Game, Pose, norm, qrot, sub
 from plant_feet import Sole
 
-BODY = ("Hips", "Head", "LeftFoot", "RightFoot", "RightHand")
+BODY = ("Hips", "Head", "LeftLeg", "RightLeg", "LeftFoot", "RightFoot", "RightHand")
 LEGS = [s + b for s in ("Left", "Right") for b in ("UpLeg", "Leg", "Foot")]
 
 
