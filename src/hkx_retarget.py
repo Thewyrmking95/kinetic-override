@@ -403,6 +403,7 @@ def main():
             # "a.hkx+>b.hkx": all of a first, then the same ease, as long as a itself (a missed swing:
             # the slash followed by its recovery)
             # "a.hkx+0.6>b.hkx": the same with an ease of 0.6 s of the source's time
+            # "a.hkx+0.6^0.2>b.hkx": the ease begins while the last 0.2 s of a still play (no standstill in between)
             sa, sb, sec = hkx_spline.split_ease(hkx); whole = sec is not None
             ha, hb = dec(sa), dec(sb)
             F = (max(3, int(round(sec / ha["frameDuration"])) + 1) if sec else ha["frames"] + 1) if whole else 13
@@ -414,6 +415,15 @@ def main():
                     e = j / (F - 1); e = e * e * (3 - 2 * e)
                     row.append(([p0[c] + (p1[c] - p0[c]) * e for c in range(3)], slerp(q0, q1, e)))
                 tracks.append(list(ha["tracks"][i]) + row[1:] if whole else row)
+            over = min(ha["frames"] - 2, int(round(hkx_spline.overlap(hkx) / ha["frameDuration"])))
+            if whole and over > 0:
+                A = ha["frames"]; total = A + F - 1; first = A - 1 - over; tracks = []
+                for i in range(min(len(ha["tracks"]), len(hb["tracks"]))):
+                    p1, q1 = hb["tracks"][i][0]; row = []
+                    for j in range(total):
+                        p0, q0 = ha["tracks"][i][min(j, A - 1)]; e = max(0.0, (j - first) / (total - 1 - first)); e = e * e * (3 - 2 * e)
+                        row.append(([p0[c] + (p1[c] - p0[c]) * e for c in range(3)], slerp(q0, q1, e)))
+                    tracks.append(row)
             if whole:
                 F = len(tracks[0])
             hk = {"tracks": tracks, "frames": F, "duration": dur}

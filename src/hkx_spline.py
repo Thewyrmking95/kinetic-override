@@ -219,7 +219,13 @@ def split_ease(spec):
     if ">" not in spec:
         return spec, None, None
     a, b = spec.split(">"); head, plus, sec = a.rpartition("+")
-    return (head, b, float(sec or 0.0)) if plus else (a, b, None)
+    return (head, b, float(sec.split("^")[0] or 0.0)) if plus else (a, b, None)
+
+
+def overlap(spec):
+    """"a+0.8^0.2>b" -> 0.2: the ease begins 0.2 s before a is over, so the body never comes to rest in between."""
+    tail = spec.split(">")[0].rpartition("+")[2] if ">" in spec else ""
+    return float(tail.split("^")[1]) if "^" in tail else 0.0
 
 
 def decode(path):
