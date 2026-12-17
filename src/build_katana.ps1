@@ -40,6 +40,10 @@ foreach ($v in $variants.Keys) {
     if ($null -eq $variants[$v]) { Copy-Item $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb"; continue }
     $va = $variants[$v]; $map = if ($v -eq '_move') { "$root\work\skyrim\map_move.json" } else { "$root\work\skyrim\map.json" }
     python -I src\hkx_retarget.py $glb "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$root\work\skyrim\skeleton.hkx" $map @va | Select-String 'combo_01_p|weapon bone|bones written' | Select-Object -First 9
+    # clips named under "start" in the map begin with the game's own movement (a parry's blade lock)
+    python -I src\keep_start.py "$b\raw\$new\ma_katana_test_action$v.anims.glb" $glb "$b\kept.glb" $map | Select-String 'start for'
+    if ($LASTEXITCODE) { throw "start of set '$v'" }
+    Move-Item "$b\kept.glb" "$b\raw\$new\ma_katana_test_action$v.anims.glb" -Force
     # standing feet hold still, the forward way goes into the root motion (src\plant_feet.py)
     python -I src\plant_feet.py "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$b\planted.glb" $map $glb | Select-Object -First 4
     # no leg may be thrown out of place on the way (a kick once went 36 cm too high)

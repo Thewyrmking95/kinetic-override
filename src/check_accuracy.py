@@ -21,12 +21,16 @@ SHOWN = [k for k in PTS if "_" not in k]
 
 def parts(spec, dur):
     """(file, its first second, its last, start and end in the converted clip 0..1) of the part that is pure Skyrim."""
-    if ">" in spec and "+>" not in spec:
+    a, then, sec = hkx_spline.split_ease(spec)
+    if then and sec is None:
         return None
-    whole = "+>" in spec; a = spec.split("+>")[0]; ease = 0.2 if "~" in a else 0.0
+    whole = then is not None; ease = 0.2 if "~" in a else 0.0
+    a, _, hold = a.partition("@")
+    if hold:
+        return None
     path, _, rng = a.split("~")[-1].partition("#"); h = hkx_spline.decode(path); fd = h["frameDuration"]
     t0, t1 = (float(x) for x in rng.split("-")) if rng else (0.0, (h["frames"] - 1) * fd)
-    f0, f1 = round(t0 / fd), min(h["frames"] - 1, round(t1 / fd)); end = (f1 - f0) / (2 * (f1 - f0) + 1) if whole else 1.0
+    f0, f1 = round(t0 / fd), min(h["frames"] - 1, round(t1 / fd)); end = (f1 - f0) / (f1 - f0 + (round(sec / fd) if sec else f1 - f0 + 1)) if whole else 1.0
     return h, f0, f1, end, ease / fd
 
 
@@ -44,7 +48,7 @@ def main():
     for clip, spec in json.load(open(sys.argv[2], encoding="utf-8"))["clips"].items():
         _, ch, d = g.clip(clip); got = parts(spec, d)
         if not got:
-            print("%-32s eased only, nothing to compare" % clip); continue
+            print("%-32s eased, or started as in the game: nothing to compare" % clip); continue
         h, f0, f1, end, ease = got; hd, an = {}, {}
         for f in range(f0, f1 + 1):
             if f - f0 < ease: continue

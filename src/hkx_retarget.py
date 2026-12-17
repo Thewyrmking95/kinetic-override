@@ -119,6 +119,7 @@ def main():
     clip_map = json.load(open(map_path, encoding="utf-8"))["clips"]
     # lengths=on: clips named under "lengths" in the map get that length instead of the game clip's own
     lengths = json.load(open(map_path, encoding="utf-8")).get("lengths", {}) if "lengths=on" in sys.argv[5:] else {}
+    blows = json.load(open(map_path, encoding="utf-8")).get("blows", {})
     js, binc = load(src)
     binc = bytearray(binc)
     nodes = js["nodes"]
@@ -375,6 +376,8 @@ def main():
                     e = j / m; e = e * e * (3 - 2 * e); p1, q1 = h["tracks"][i][j]
                     h["tracks"][i][j] = ([p0[c] + (p1[c] - p0[c]) * e for c in range(3)], slerp(q0, q1, e))
             return h
+        # "a.hkx#0-1.3@0.5" = its first pose stands still for 0.5 s before it plays (room for keep_start.py)
+        spec, _, hold = spec.partition("@")
         path, _, rng = spec.partition("#")
         h = dict(hkx_spline.decode(path)); h["notes"] = hkx_notes.notes(path)
         if rng:
@@ -383,6 +386,10 @@ def main():
             h["tracks"] = [tr[f0:f1 + 1] for tr in h["tracks"]]
             h["frames"] = f1 - f0 + 1; h["duration"] = (f1 - f0) * fd
             h["notes"] = [(t - f0 * fd, x) for t, x in h["notes"] if f0 * fd - 1e-4 <= t <= f1 * fd + 1e-4]
+        if hold:
+            m = int(round(float(hold) / h["frameDuration"])); w = m * h["frameDuration"]
+            h["tracks"] = [[tr[0]] * m + list(tr) for tr in h["tracks"]]
+            h["frames"] += m; h["duration"] += w; h["notes"] = [(t + w, x) for t, x in h["notes"]]
         return h
 
     for clip, hkx in clip_map.items():
@@ -395,9 +402,10 @@ def main():
             # (a recovery for packs that ship none: last slash back to the pack's idle)
             # "a.hkx+>b.hkx": all of a first, then the same ease, as long as a itself (a missed swing:
             # the slash followed by its recovery)
-            whole = "+>" in hkx
-            ha, hb = (dec(x) for x in hkx.replace("+>", ">").split(">"))
-            F = ha["frames"] + 1 if whole else 13
+            # "a.hkx+0.6>b.hkx": the same with an ease of 0.6 s of the source's time
+            sa, sb, sec = hkx_spline.split_ease(hkx); whole = sec is not None
+            ha, hb = dec(sa), dec(sb)
+            F = (max(3, int(round(sec / ha["frameDuration"])) + 1) if sec else ha["frames"] + 1) if whole else 13
             tracks = []
             for i in range(min(len(ha["tracks"]), len(hb["tracks"]))):
                 (p0, q0), (p1, q1) = ha["tracks"][i][-1], hb["tracks"][i][0]
@@ -649,16 +657,17 @@ def main():
             report.append("retimed from %.2f s to %.2f s (keys, constant tracks and events alike)" % (dur, new_dur))
         # the Skyrim clip's own markers say when the blade lands (HitFrame) and when it whooshes
         # (weaponSwing): the game's attack window (Phase startup / loop) and whoosh sounds move there
-        src_hkx = hkx.replace("+>", ">").split(">")[0] if (">" not in hkx or "+>" in hkx) else None
+        sa, sb, sec = hkx_spline.split_ease(hkx); src_hkx = sa if sb is None or sec is not None else None
         ex = a.get("extras") or {}
         if src_hkx and isinstance(ex.get("animEvents"), list):
             sn = dec(src_hkx)["notes"]
-            sdur = dec(src_hkx)["duration"] if "+>" in hkx else hk["duration"]
-            part = (dec(src_hkx)["frames"] - 1) / float(F - 1) if "+>" in hkx else 1.0
+            sdur = dec(src_hkx)["duration"] if sb else hk["duration"]
+            part = (dec(src_hkx)["frames"] - 1) / float(F - 1) if sb else 1.0
             total = int(round(new_dur * 30))
             def fr(t):
                 return max(0, min(total, int(round(t / sdur * part * new_dur * 30)))) if sdur > 0 else 0
-            hits = [fr(t) for t, x in sn if x == "HitFrame"]
+            first = blows.get(clip, 0)      # "blows": {clip: 1} = the damage belongs to the second blade swing
+            hits = [fr(t) for t, x in sn if x == "HitFrame"][first:]
             swings = [fr(t) for t, x in sn if x == "weaponSwing"]
             evs = ex["animEvents"]
             ph = {e.get("eventName"): e for e in evs if isinstance(e, dict) and e.get("type") == "Phase"}
@@ -669,7 +678,7 @@ def main():
                 # other attackers. A loop shorter than attackTime ends without any damage, and what comes after
                 # the loop is cut off. So: loop from 0.10 s before the blow (between the two) to the clip's end.
                 lo = ph["loop"]
-                blow = fr(next(t for t, x in sn if x == "HitFrame") + 0.045)    # the blade is fastest just after Skyrim's marker
+                blow = fr([t for t, x in sn if x == "HitFrame"][first] + 0.045)    # the blade is fastest just after Skyrim's marker
                 st = max(2, min(blow - 3, total - 6))
                 en = total if "recover" not in ph else min(total, max(st + 6, hits[-1] + 4))
                 ph["startup"]["startFrame"] = 0; ph["startup"]["durationInFrames"] = st

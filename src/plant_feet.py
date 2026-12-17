@@ -307,10 +307,10 @@ def pack_motion(spec, dur, share):
     """Forward way (m) the pack itself wants at a time of the converted clip. MCO packs lock the character's
     steering during an attack and move him by "animmotion x y z" markers (Skyrim units) instead."""
     import hkx_notes, hkx_spline
-    whole = "+>" in spec
-    if ">" in spec and not whole:
+    spec, then, ease = hkx_spline.split_ease(spec)
+    if then and ease is None:
         return lambda t: 0.0
-    spec = spec.replace("+>", ">").split(">")[0].split("~")[-1]; path, _, rng = spec.partition("#")
+    whole = then is not None; spec = spec.split("~")[-1]; spec, _, hold = spec.partition("@"); path, _, rng = spec.partition("#"); hold = float(hold or 0.0)
     keys = [(t, float(x.split()[2])) for t, x in hkx_notes.notes(path) if x.startswith("animmotion")]
     t0, t1 = (float(x) for x in rng.split("-")) if rng else (0.0, hkx_spline.decode(path)["duration"])
     if not keys:
@@ -320,8 +320,8 @@ def pack_motion(spec, dur, share):
         for (a, u), (b, v) in zip(keys, keys[1:]):
             if t <= b: return u + (v - u) * (t - a) / max(b - a, 1e-6)
         return keys[-1][1]
-    k = (2.0 if whole else 1.0) * (t1 - t0) / dur
-    return lambda t: (at(min(t1, t0 + t * k)) - at(t0)) * 0.0143 * share
+    k = (1.0 + (ease / (t1 - t0 + hold) if ease else 1.0) if whole else 1.0) * (t1 - t0 + hold) / dur
+    return lambda t: (at(min(t1, max(t0, t0 + t * k - hold))) - at(t0)) * 0.0143 * share
 
 
 def plant(g, clip, sole, travel=True, end_at=None, motion=None, carry_in=0.0, after=None):

@@ -213,6 +213,15 @@ def read_rot(r, base, quant, flags):
     return lambda t: [0.0, 0.0, 0.0, 1.0]
 
 
+def split_ease(spec):
+    """"a+0.6>b" -> (a, b, 0.6): all of a, then 0.6 s of easing into b's first pose. "a+>b": the ease is as long as a
+    (0.0). "a>b": only the ease (None). Without ">": (spec, None, None)."""
+    if ">" not in spec:
+        return spec, None, None
+    a, b = spec.split(">"); head, plus, sec = a.rpartition("+")
+    return (head, b, float(sec or 0.0)) if plus else (a, b, None)
+
+
 def decode(path):
     d = open(path, 'rb').read()
     pk = Pack(d)
