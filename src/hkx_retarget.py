@@ -364,10 +364,10 @@ def main():
 
     def dec(spec):
         # "file.hkx#0.2-0.9" = only that stretch of the clip, in seconds; the markers come along
-        # "a.hkx~b.hkx" = b, eased out of a's first pose over the first 0.2 s
+        # "a.hkx~b.hkx" = b, eased out of the first pose of a (or of its stretch "a.hkx#0.8-1") over the first 0.2 s
         if "~" in spec:
             first, spec = spec.split("~")
-            ha = hkx_spline.decode(first); h = dec(spec)
+            ha = dec(first); h = dec(spec)
             m = min(h["frames"] - 1, max(2, int(round(0.2 / h["frameDuration"]))))
             h["tracks"] = [list(t) for t in h["tracks"]]
             for i in range(min(len(ha["tracks"]), len(h["tracks"]))):

@@ -123,10 +123,13 @@ def natural(r):
 def report(folder, g):
     body = Body(g); bones = load_bones(os.path.join(folder, "bones.log")); rows = []; strange = {}
     print("%d characters, %s frames" % (len(bones), "+".join(str(len(v)) for v in bones.values())))
-    for who, name, a, b in attacks(os.path.join(folder, "autotest.log")):
+    every = attacks(os.path.join(folder, "autotest.log"))
+    for who, name, a, b in every:
         if who not in bones or name not in CLIPS or b - a < 0.1: continue
+        # a heavy attack 2 that comes right after another one is the game's sprint variant, logged under the same name
+        clip = "melee_heavy_02_sprint_to_attack" if name == "SingleMeleeAttackStrong02" and any(w == who and n == name and abs(e - a) < 0.05 and e - s > 0.6 for w, n, s, e in every) else CLIPS[name]
         ts = [x[0] for x in bones[who]]; fr = [(t - a, x) for t, x in bones[who][bisect.bisect_left(ts, a):bisect.bisect_right(ts, b)]]
-        got = lay_over(body, g, CLIPS[name], fr) if len(fr) > 4 else None
+        got = lay_over(body, g, clip, fr) if len(fr) > 4 else None
         if not got: continue
         sh, pairs = got; worst = max(((norm(sub(r["points"][k], f["points"][k])), k, t) for t, r, f in pairs for k in f["points"]), key=lambda x: x[0])
         # the first tenth of a second is the game's blend out of what came before
