@@ -61,7 +61,7 @@ foreach ($v in $variants.Keys) { if ($variants[$v]) { Copy-Item "$b\archive\$new
 foreach ($v in $variants.Keys) {
     if ($null -eq $variants[$v]) { continue }
     $n = "ma_katana_test_action$v.anims"; $js = (Get-ChildItem "$b\motion\json" -Recurse -Filter "$n.json").FullName
-    python -I src\set_root_motion.py $js "$b\motion\new\$n.json" "$b\raw\$new\$n.glb" "$root\work\skyrim\map.json"
+    python -I src\set_root_motion.py $js "$b\motion\new\$n.json" "$b\raw\$new\$n.glb" $(if ($v -eq '_move') { "$root\work\skyrim\map_move.json" } else { "$root\work\skyrim\map.json" })
     if ($LASTEXITCODE) { throw "root motion of $n" }
 }
 & "$wk\WolvenKit.CLI.exe" convert deserialize "$b\motion\new" -o "$b\motion\out" 2>&1 | Select-String 'rror'

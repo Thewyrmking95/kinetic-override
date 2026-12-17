@@ -119,6 +119,12 @@ def run(out):
     if rec:
         rec.wait(timeout=240)
     shutil.copy(LOG, os.path.join(out, "autotest.log"))
+    # a file the game makes new lands in Mod Organizer's overwrite folder, not in the mod
+    over = os.path.join(os.path.dirname(os.path.dirname(MOD)), "overwrite", os.path.relpath(CET, MOD), "bones.log")
+    for p in (over, os.path.join(CET, "bones.log")):
+        if os.path.exists(p):
+            shutil.copy(p, os.path.join(out, "bones.log"))
+            break
     print("finished after %.0f s at step '%s'; game still running: %s" % (time.time() - t0, step, running()))
 
 

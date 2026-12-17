@@ -178,6 +178,42 @@ class Ankle:
         return self.build(0.35 * y, p, 0.6 * t)      # nothing holds a foot in the air sideways: it points where the shin does
 
 
+class Hip:
+    """Where a thigh points, seen from the pelvis: out to the side and forward (+) or back (-), in degrees.
+    Skyrim kicks carry it up to 81 deg out; the game's own katana clips nearly always stay under 50, and 39 back."""
+    OUT, BACK, FRONT = 46.0, -36.0, 124.0
+
+    def __init__(self, g, S):
+        rest = Pose(g, {}, 0.0); inv = qconj(rest.world(g.idx["Hips"])[0]); self.up = qrot(inv, UP); self.fw = qrot(inv, [0.0, 0.0, -1.0])
+        w = sub(rest.world(g.idx[S + "UpLeg"])[1], rest.world(g.idx[("Left" if S == "Right" else "Right") + "UpLeg"])[1])
+        self.side = unit(qrot(inv, [w[0], 0.0, w[2]])); self.bone = unit(g.nodes[g.idx[S + "Leg"]]["translation"])
+
+    def angles(self, thigh):
+        d = unit(qrot(thigh, self.bone))
+        return math.degrees(math.asin(max(-1.0, min(1.0, dot(d, self.side))))), math.degrees(math.atan2(dot(d, self.fw), -dot(d, self.up)))
+
+    def point(self, out, fwd):
+        o, f = math.radians(out), math.radians(fwd); c = math.cos(o)
+        return [self.side[j] * math.sin(o) + c * (self.fw[j] * math.sin(f) - self.up[j] * math.cos(f)) for j in range(3)]
+
+    def ease(self, thighs, free):
+        """Bring a leg in the air into that range, in place. Key by key, so clips that meet still meet; a leg held
+        high out to the side comes down, as nobody can lift it sideways above the hip."""
+        a = [self.angles(q) for q in thighs]; new = []
+        if max(x[0] * f for x, f in zip(a, free)) <= self.OUT: return
+        for o, f in a:
+            u = max(0.0, min(1.0, (o - 30.0) / 30.0)); u = u * u * (3 - 2 * u); top = self.FRONT + (45.0 - self.FRONT) * u
+            o2 = o if o < self.OUT else self.OUT + 0.1 * (o - self.OUT)
+            f2 = self.BACK + 0.2 * (f - self.BACK) if f < self.BACK else top + 0.1 * (f - top) if f > top else f
+            new.append(self.point(o2, f2))
+        turn = []
+        for q, y, f in zip(thighs, new, free):
+            t = rot_to(unit(qrot(q, self.bone)), unit(y)); t = t if t[3] >= 0 else [-x for x in t]; turn.append([x * f for x in t[:3]])
+        cols = [smooth([t[j] for t in turn], 2) for j in range(3)]
+        for i, q in enumerate(thighs):
+            v = [cols[j][i] for j in range(3)]; thighs[i] = qnorm(qmul(v + [math.sqrt(max(0.0, 1.0 - dot(v, v)))], q))
+
+
 def unwring(g, S, thigh, shin, foot, firm, loose, up, end=None, easy=40.0, most=58.0):
     """Keep the thigh from being wrung. Skyrim rolls a thigh half round in a kick and hides it with twist bones;
     here the skin follows the one thigh bone (the game's own katana clips stay within about 65 deg), so the leg
@@ -187,7 +223,7 @@ def unwring(g, S, thigh, shin, foot, firm, loose, up, end=None, easy=40.0, most=
     the leg above it turns so that the ankle is not wrung either. What is left there the foot pivots on the floor
     (up: the world's up seen from the hips); a foot in the air is brought into the ankle's range. See Ankle.
     end: the turn the following clip starts with, so the leg does not jump where a kick is cut in two."""
-    ankle = Ankle(g, S); lo, hi = ankle.RANGE[0]
+    ankle = Ankle(g, S); lo, hi = ankle.RANGE[0]; hip = Hip(g, S)
     n = len(thigh); u, k, f = (g.idx[S + x] for x in ("UpLeg", "Leg", "Foot"))
     o1, o2 = g.nodes[k]["translation"], g.nodes[f]["translation"]; along = unit(o1)
     rest = qconj(g.nodes[u].get("rotation", [0.0, 0.0, 0.0, 1.0])); STEP = 5; N = 360 // STEP
@@ -201,7 +237,8 @@ def unwring(g, S, thigh, shin, foot, firm, loose, up, end=None, easy=40.0, most=
         for a in angle:
             turned = qmul(spin(lines[i], a), thigh[i]); roll = abs(roll_of(qmul(rest, turned), along))
             yaw = ankle.angles(qmul(qconj(qmul(turned, shin[i])), whole))[0] if firm[i] > 0.05 else 0.0
-            here.append(firm[i] * (max(0.0, yaw - hi + 4.0, lo + 4.0 - yaw) / 8.0) ** 2 + (max(0.0, roll - easy) / 8.0) ** 2 + 6.0 * (max(0.0, roll - most) / 8.0) ** 2
+            o, f = hip.angles(turned) if firm[i] < 0.95 else (0.0, 0.0)
+            here.append((1.0 - firm[i]) * ((max(0.0, o - hip.OUT - 2.0) / 5.0) ** 2 + (max(0.0, hip.BACK - 4.0 - f) / 8.0) ** 2 * (abs(f) < 90.0)) + firm[i] * (max(0.0, yaw - hi + 4.0, lo + 4.0 - yaw) / 8.0) ** 2 + (max(0.0, roll - easy) / 8.0) ** 2 + 6.0 * (max(0.0, roll - most) / 8.0) ** 2
                         + (0.02 + 0.5 * bent + 0.10 * firm[i]) * (a / 10.0) ** 2)
         if cost is None: cost = here; continue
         new, bk = [], []
@@ -324,6 +361,12 @@ def pack_motion(spec, dur, share):
     return lambda t: (at(min(t1, max(t0, t0 + t * k - hold))) - at(t0)) * 0.0143 * share
 
 
+def own_motion(g, clip):
+    """The game clip's own way forward ("keep_motion" in the map), for attacks that run at their target."""
+    ref = g.idx["reference_joint"]; ch = g.clip(clip)[1]; z0 = Pose(g, ch, 0.0).local(ref)[1][2]
+    return lambda t: Pose(g, ch, t).local(ref)[1][2] - z0
+
+
 def plant(g, clip, sole, travel=True, end_at=None, motion=None, carry_in=0.0, after=None):
     a, ch, dur = g.clip(clip)
     n = max(3, int(round(dur * FPS)) + 1); dt = dur / (n - 1)
@@ -432,7 +475,7 @@ def plant(g, clip, sole, travel=True, end_at=None, motion=None, carry_in=0.0, af
     for S in toe:
         pivot = [0.0] * n; stand = [min(1.0, 3.0 * x[3]) for x in track[S]]
         for _ in range(3):          # what the ankle cannot take the foot turns on the floor, around its ball
-            leg = legs_for(S, pivot); more, began[S] = unwring(g, S, *leg, stand, [min(1.0, max(0.0, u - 0.03) / 0.06 + max(0.0, f[1] - 0.17) / 0.08) for u, f in zip(under[S], ank[S])], ups, (after or {}).get(S))
+            leg = legs_for(S, pivot); Hip(g, S).ease(leg[0], [1.0 - x for x in stand]); more, began[S] = unwring(g, S, *leg, stand, [min(1.0, max(0.0, u - 0.03) / 0.06 + max(0.0, f[1] - 0.17) / 0.08) for u, f in zip(under[S], ank[S])], ups, (after or {}).get(S))
             if max(abs(x) for x in more) < 1.0: break
             pivot = [a + b for a, b in zip(pivot, more)]
         for b, keys in zip(("UpLeg", "Leg", "Foot"), leg): rows[(g.idx[S + b], "rotation")] = [tuple(q) for q in keys]
@@ -464,7 +507,7 @@ def main():
         share = cfg.get("motion")       # share of the pack's own forward movement, e.g. 1.0; without it: off the feet
         dur = g.clip(clip)[2]
         far, fwd, began[clip] = plant(g, clip, sole, travel=clip != idle, end_at=None if clip == idle else start[nxt.get(clip, idle)],
-                         motion=None if share is None or clip == idle else pack_motion(clips[clip], dur, share),
+                         motion=own_motion(g, clip) if clip in cfg.get("keep_motion", []) else None if share is None or clip == idle else pack_motion(clips[clip], dur, share),
                          carry_in=cfg.get("carry", {}).get(clip, 0.0),
                          after=began.get(nxt.get(clip)))
         print("%s: root moves %.2f m, forward %.2f m" % (clip, far, fwd))
