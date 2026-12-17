@@ -19,6 +19,7 @@ for s, n in (("L", "Left"), ("R", "Right")):
     OUR.update({s + k: n + v for k, v in (("hip", "UpLeg"), ("knee", "Leg"), ("ankle", "Foot"), ("toe", "ToeBase"), ("shoulder", "Arm"), ("elbow", "ForeArm"), ("hand", "Hand"))})
 LIMBS = [("hips", "neck")] + [(s + a, s + b) for s in "LR" for a, b in (("hip", "knee"), ("knee", "ankle"), ("ankle", "toe"), ("shoulder", "elbow"), ("elbow", "hand"))] + [("grip", "tip")]
 FPS = 30
+EASE = 0.2      # the game eases from the pose he is in to the new clip: measured 0.2 s, not a fault of the file
 
 
 class Source:
@@ -123,9 +124,11 @@ def main():
     def at(w, t):
         v = place[w]; i = bisect.bisect([x[0] for x in v], t); a, b = v[max(0, i - 1)], v[min(len(v) - 1, i)]; u = 0.0 if b[0] <= a[0] else max(0.0, min(1.0, (t - a[0]) / (b[0] - a[0])))
         return [a[1] + (b[1] - a[1]) * u, 0.0, -(a[2] + (b[2] - a[2]) * u)]
+    switched = [(m[2], float(m[1])) for m in re.finditer(r"LOG ([\d.]+) VARIANT (\d+)", open(log, encoding="utf-8", errors="replace").read())]
     memo, pace = {}, {}; plays = collections.defaultdict(list); every = lp.attacks(log)
     for who, name, s, e in every:
         if who not in bones or name not in CLIPS or e - s < 0.08: continue
+        if any(w == who and s - 0.3 < t < e for w, t in switched): continue      # the test changed sets just then: the game blends two files
         clip = CLIPS[name]
         if name == "SingleMeleeAttackStrong02" and any(w == who and n == name and abs(b - s) < 0.05 and b - a > 0.6 for w, n, a, b in every): clip = "melee_heavy_02_sprint_to_attack"
         d = g.clip(clip)[2]; ts = [x[0] for x in bones[who]]; fr = [(t - s, x) for t, x in bones[who][bisect.bisect_left(ts, s):bisect.bisect_right(ts, e)]]
@@ -154,7 +157,7 @@ def main():
                 B = rot(ours(g, c, u)); C = rot(src.points(cfg["clips"][c], u / max(1e-6, g.clip(c)[2]))) if c in cfg["clips"] and u > sum(cfg.get("start", {}).get(c, [0.0])) else None; one.update(name=c, file=put(B)); bad = differ(A, B, 20.0)
                 one["bad_game"] = sorted(bad)
                 if C: one["sky"] = put(C); wrong = differ(B, C, 30.0); one["bad_file"] = sorted(wrong)
-                for kind, D in (("game differs from the file", bad if tt - s > 0.12 else {}), ("file differs from Skyrim", wrong if C else {})):
+                for kind, D in (("game differs from the file", bad if tt - s > EASE else {}), ("file differs from Skyrim", wrong if C else {})):
                     for j, d in D.items(): x = bugs.setdefault((kind, c, "%s to %s" % LIMBS[j]), [0, 0, 0.0]); x[0] += 1; x[1], x[2] = max((x[1], x[2]), (d, round(u, 2)))
             F["who"].append(one)
         frames.append(F)
