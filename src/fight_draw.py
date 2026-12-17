@@ -31,7 +31,7 @@ class Man:
             if k not in P: o.hide_render = True; continue
             r = 0.105 if k == "head" else {"hip": 0.078, "knee": 0.06, "ankle": 0.045, "shoulder": 0.062, "elbow": 0.045, "hand": 0.045}[k[1:]]
             p = G(P[k]) + (Vector((0, 0, 0.07)) if k == "head" else Vector((0, 0, 0))) + shift; o.matrix_world = Matrix.Translation(p) @ Matrix.Diagonal((r, r, r * (1.2 if k == "head" else 1), 1)); o.color = base
-F = [f for f in D["frames"] if t0 <= f["t"] <= t1 and f["who"]]; apart = [math.dist(f["who"][0]["game"]["hips"], f["who"][1]["game"]["hips"]) for f in F if len(f["who"]) > 1]; GAP = max(4.4, max(apart, default=0) + 2.4)       # room for both and a sword on each side
+F = [f for f in D["frames"] if t0 <= f["t"] <= t1 and f["who"]]; apart = [math.dist(f["who"][0]["game"]["hips"], f["who"][1]["game"]["hips"]) for f in F if len(f["who"]) > 1]; GAP = max(4.4, max(apart) + 2.4) if apart else 2.7       # room for both and a sword on each side
 ids = sorted({x["id"] for f in F for x in f["who"]}); men = {(i, v): Man() for i in ids for v in range(3)}
 cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = "ORTHO"; cam.data.ortho_scale = 3 * GAP
 hips = lambda f: [G(x["game"]["hips"]) for x in f["who"]]; mid, ang = [], []
