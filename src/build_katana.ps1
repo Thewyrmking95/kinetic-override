@@ -48,6 +48,10 @@ foreach ($v in $variants.Keys) {
     python -I src\plant_feet.py "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$b\planted.glb" $map $glb | Select-Object -First 4
     # no leg may be thrown out of place on the way (a kick once went 36 cm too high)
     python -I src\check_leg_height.py "$b\raw\$new\ma_katana_test_action$v.anims.glb" "$b\planted.glb" $map | Select-String 'WRONG|thrown'; if ($LASTEXITCODE) { throw "legs of set '$v'" }
+    # small turns of the sword where the blade would cut through him ("sword_turn" in the map)
+    python -I src\turn_sword.py "$b\planted.glb" "$b\planted.glb" $map; if ($LASTEXITCODE) { throw "sword of set '$v'" }
+    # upper arms that are wrung (an odd elbow): listed, the build goes on
+    python -I src\check_arms.py "$b\planted.glb" $glb $map | Select-String 'WRONG|wrung'
     Move-Item "$b\planted.glb" "$b\raw\$new\ma_katana_test_action$v.anims.glb" -Force
 }
 
