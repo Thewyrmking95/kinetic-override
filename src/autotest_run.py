@@ -16,6 +16,11 @@ PROC = "Cyberpunk2077"
 
 def install():
     shutil.copytree(os.path.join(SRC, "cet", "ko_autotest"), CET, dirs_exist_ok=True)
+    tpp = os.path.join(CET, "tpp.txt")         # KO_TPP=1: third-person swings after the first-person ones
+    if os.environ.get("KO_TPP"):
+        open(tpp, "w").close()
+    elif os.path.exists(tpp):
+        os.remove(tpp)
     shutil.copytree(os.path.join(SRC, "redscript"), REDS, dirs_exist_ok=True)
     shutil.copy(os.path.join(SRC, "KOAutotest.yaml"), YAML)
     open(LOG, "w").close()
@@ -86,16 +91,16 @@ def run(out):
             n += 1; nxt = time.time() + 4
         if step == "draw" and time.time() > nxt:    # take a weapon out: slots 1 to 3
             send("focus"); send("key 0x3%d" % (1 + n % 3)); n += 1; nxt = time.time() + 2.5
-        if step in ("swing_air", "fight") and rec is None:
+        if step in ("swing_air", "swing_tpp", "fight") and rec is None:
             send("focus")
-        if step in ("swing_air", "defend", "fight") and rec is None:
+        if step in ("cross", "swing_air", "swing_tpp", "defend", "fight") and rec is None:
             rec = subprocess.Popen([os.path.join(um, "bin", "um.cmd"), "win", "record", "--exe", PROC + ".exe", "--out", os.path.join(out, "take"),
                                     "--no-audio", "--fps", "60", "--seconds", "250"], cwd=um,
                                    stdout=open(os.path.join(out, "recorder.txt"), "w"), stderr=subprocess.STDOUT)
             print("recorder started at", time.strftime("%H:%M:%S"))
             nxt = time.time() + 3; n = 0
-        if step in ("swing_air", "fight") and time.time() > nxt:
-            k = n % (3 if os.environ.get("KO_SHORT") else 7) if step == "swing_air" else n % 3; n += 1
+        if step in ("swing_air", "swing_tpp", "fight") and time.time() > nxt:
+            k = n % (3 if os.environ.get("KO_SHORT") else 7) if step in ("swing_air", "swing_tpp") else n % 3; n += 1
             if k in (3, 4, 5, 6):                   # two heavies, then sprint, crouch and jump attacks
                 for c in {3: ["mdown 640 360", "sleep 900", "mup", "sleep 850", "mdown 640 360", "sleep 900", "mup"],
                           4: ["key 0x57 down", "key 0xA0 down", "sleep 1100", "click 640 360", "sleep 500", "key 0xA0 up", "key 0x57 up"],

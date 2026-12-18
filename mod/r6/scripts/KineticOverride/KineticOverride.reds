@@ -35,7 +35,8 @@ enum KOKind {
   Ranged = 15,
   Vehicle = 16,
   Swimming = 17,
-  WeaponType = 18
+  WeaponType = 18,
+  ThirdPerson = 19
 }
 
 // Values that are the same for every NPC during one tick.
@@ -53,6 +54,8 @@ public class KOEnv {
   public let ranged: Bool;
   public let vehicle: Bool;
   public let swimming: Bool;
+  // The active camera is away from V's head (any third-person camera mod, photo mode).
+  public let thirdPerson: Bool;
   // The held weapon's game type in lower case without its prefix: "handgun",
   // "katana", "fists", "mantisblades" (from Wea_Handgun, Cyb_MantisBlades, ...).
   public let weaponType: String;
@@ -71,6 +74,7 @@ public class KOEnv {
       this.vehicle = board.GetInt(defs.Vehicle) != EnumInt(gamePSMVehicle.Default);
       this.swimming = board.GetInt(defs.Swimming) != EnumInt(gamePSMSwimming.Default);
     }
+    this.thirdPerson = KOEnv.CameraAway(player);
     let held = GameInstance.GetTransactionSystem(this.game).GetItemInSlot(player, t"AttachmentSlots.WeaponRight") as WeaponObject;
     if IsDefined(held) {
       this.weapon = true;
@@ -83,6 +87,23 @@ public class KOEnv {
     }
   }
 
+  // True when the camera is more than 0.7 m from the line V's head moves on
+  // (0.9 to 1.8 m above her feet). The first-person camera sits on that line.
+  public static func CameraAway(player: ref<PlayerPuppet>) -> Bool {
+    let cam: Transform;
+    if !GameInstance.GetCameraSystem(player.GetGame()).GetActiveCameraWorldTransform(cam) {
+      return false;
+    }
+    let c = Transform.GetPosition(cam);
+    let feet = player.GetWorldPosition();
+    let dz = c.Z - feet.Z;
+    let up = 0.0;
+    if dz > 1.8 { up = dz - 1.8; } else { if dz < 0.9 { up = 0.9 - dz; } }
+    let dx = c.X - feet.X;
+    let dy = c.Y - feet.Y;
+    return dx * dx + dy * dy + up * up > 0.49;
+  }
+
   // For the status line.
   public func DescribePlayer() -> String {
     let text = "";
@@ -93,6 +114,7 @@ public class KOEnv {
     if this.ranged { text += " ranged"; }
     if this.vehicle { text += " vehicle"; }
     if this.swimming { text += " swimming"; }
+    if this.thirdPerson { text += " third_person"; }
     if this.playerCombat { text += " combat"; }
     return StrLen(text) == 0 ? " none" : text;
   }
@@ -141,6 +163,7 @@ public class KOCondition {
       if Equals(word, "ranged") { c.kind = KOKind.Ranged; return c; }
       if Equals(word, "vehicle") { c.kind = KOKind.Vehicle; return c; }
       if Equals(word, "swimming") { c.kind = KOKind.Swimming; return c; }
+      if Equals(word, "third_person") { c.kind = KOKind.ThirdPerson; return c; }
       return null;
     }
     if extra == 1 {
@@ -251,6 +274,9 @@ public class KOCondition {
         break;
       case KOKind.Swimming:
         result = env.swimming;
+        break;
+      case KOKind.ThirdPerson:
+        result = env.thirdPerson;
         break;
       case KOKind.WeaponType:
         if IsDefined(npc as PlayerPuppet) {
