@@ -7,7 +7,9 @@ recover) are stretched to the record's phase lengths divided by the weapon's att
 starts when the button comes in, but not before the active phase of the current one has ended (--press = seconds after
 that). Clips without phase records play at their own speed. Between two clips the game crossfades (--blend seconds,
 a guess until the blend times are captured in game).
-Reports: per clip and per blend the fastest joint, so a pop at a join stands out against the clip's own speeds;
+Reports: each clip ALONE at game timing (its own fastest, startup included), then per chain part and per blend the
+fastest joint: a blend row is only a pop when it is clearly above both clips' own fastest (a squeezed startup shows in
+the clip's own row, not as a pop);
 lowest foot; with --against, the largest joint distance between the two builds.
 LOCAL TOOL: the clips are not ours to share."""
 import os, sys
@@ -90,7 +92,19 @@ def play(g, tl, blend):
     return T, LQ, LP, mark
 
 
+def own_fastest(g, name, m, length):
+    """A clip's fastest joint when it plays ALONE at game timing (its whole startup included)."""
+    deform = [g.idx[n] for n in DEFORM if n in g.idx]
+    t = np.arange(0, length, 1 / FPS); _, wp = g.world(name, m(t))
+    sp = np.linalg.norm(np.diff(wp[:, deform], axis=0), axis=2) * FPS
+    f, j = np.unravel_index(sp.argmax(), sp.shape)
+    return g.nodes[deform[j]]["name"], sp[f, j], t[f]
+
+
 def report(g, T, WP, tl, blend):
+    for name, s, m, e, _ in tl:
+        j, v, at = own_fastest(g, name, m, e - s)
+        print("%-22s alone at game timing: fastest %s %.1f m/s at %.2f s" % (name, j, v, at))
     deform = [g.idx[n] for n in DEFORM if n in g.idx]
     sp = np.linalg.norm(np.diff(WP[:, deform], axis=0), axis=2) * FPS
     feet = [g.idx[n] for n in ("LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase") if n in g.idx]
