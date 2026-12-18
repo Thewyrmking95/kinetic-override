@@ -365,16 +365,25 @@ def main():
     def dec(spec):
         # "file.hkx#0.2-0.9" = only that stretch of the clip, in seconds; the markers come along
         # "a.hkx~b.hkx" = b, eased out of the first pose of a (or of its stretch "a.hkx#0.8-1") over the first 0.2 s
+        # "a.hkx~v.hkx#0.3*0.6~b.hkx" = the same, the ease curving toward the pose of v (as with ">", see below)
         if "~" in spec:
-            first, spec = spec.split("~")
-            ha = dec(first); h = dec(spec)
+            parts = spec.split("~"); first, spec = parts[0], parts[-1]
+            ha = dec(first); h = dec(spec); vp = []
+            for v in parts[1:-1]:
+                v, _, w = v.partition("*"); path, _, t0 = v.partition("#"); t0 = float(t0 or 0.0)
+                vp.append((dec("%s#%g-%g" % (path, t0, t0 + 0.1))["tracks"], float(w or 1.0)))
             m = min(h["frames"] - 1, max(2, int(round(0.2 / h["frameDuration"]))))
             h["tracks"] = [list(t) for t in h["tracks"]]
             for i in range(min(len(ha["tracks"]), len(h["tracks"]))):
                 p0, q0 = ha["tracks"][i][0]
                 for j in range(m):
                     e = j / m; e = e * e * (3 - 2 * e); p1, q1 = h["tracks"][i][j]
-                    h["tracks"][i][j] = ([p0[c] + (p1[c] - p0[c]) * e for c in range(3)], slerp(q0, q1, e))
+                    mid = ([(p0[c] + p1[c]) / 2 for c in range(3)], slerp(q0, q1, 0.5))
+                    pts = [(p0, q0)] + [([mid[0][c] + (tv[i][0][0][c] - mid[0][c]) * w for c in range(3)], slerp(mid[1], tv[i][0][1], w))
+                                        for tv, w in vp if i < len(tv)] + [(p1, q1)]
+                    while len(pts) > 1:
+                        pts = [([x[0][c] + (y[0][c] - x[0][c]) * e for c in range(3)], slerp(x[1], y[1], e)) for x, y in zip(pts, pts[1:])]
+                    h["tracks"][i][j] = pts[0]
             return h
         # "a.hkx#0-1.3@0.5" = its first pose stands still for 0.5 s before it plays (room for keep_start.py)
         spec, _, hold = spec.partition("@")
@@ -404,8 +413,23 @@ def main():
             # the slash followed by its recovery)
             # "a.hkx+0.6>b.hkx": the same with an ease of 0.6 s of the source's time
             # "a.hkx+0.6^0.2>b.hkx": the ease begins while the last 0.2 s of a still play (no standstill in between)
+            # "a.hkx+0.8>v.hkx#0.3>b.hkx": the ease curves toward the pose of v at 0.3 s on its way, without
+            # stopping there (a smooth curve with that pose as its pull point), e.g. to keep a blade outside the body
             sa, sb, sec = hkx_spline.split_ease(hkx); whole = sec is not None
             ha, hb = dec(sa), dec(sb)
+            # "v.hkx#0.3*0.5": pull only half as hard (the pull point halfway between the straight path's middle and v)
+            vp = []
+            for v in hkx_spline.vias(hkx):
+                v, _, w = v.partition("*")
+                vp.append((dec(v if "-" in v.partition("#")[2] or "#" not in v else v + "-" + str(float(v.partition("#")[2]) + 0.1))["tracks"],
+                           float(w or 1.0)))
+            def ease(i, p0, q0, p1, q1, e):
+                mid = ([(p0[c] + p1[c]) / 2 for c in range(3)], slerp(q0, q1, 0.5))
+                pts = [(p0, q0)] + [([mid[0][c] + (tv[i][0][0][c] - mid[0][c]) * w for c in range(3)], slerp(mid[1], tv[i][0][1], w))
+                                    for tv, w in vp if i < len(tv)] + [(p1, q1)]
+                while len(pts) > 1:    # de Casteljau: through the first and last pose, pulled toward the ones between
+                    pts = [([x[0][c] + (y[0][c] - x[0][c]) * e for c in range(3)], slerp(x[1], y[1], e)) for x, y in zip(pts, pts[1:])]
+                return pts[0]
             F = (max(3, int(round(sec / ha["frameDuration"])) + 1) if sec else ha["frames"] + 1) if whole else 13
             tracks = []
             for i in range(min(len(ha["tracks"]), len(hb["tracks"]))):
@@ -413,7 +437,7 @@ def main():
                 row = []
                 for j in range(F):
                     e = j / (F - 1); e = e * e * (3 - 2 * e)
-                    row.append(([p0[c] + (p1[c] - p0[c]) * e for c in range(3)], slerp(q0, q1, e)))
+                    row.append(ease(i, p0, q0, p1, q1, e))
                 tracks.append(list(ha["tracks"][i]) + row[1:] if whole else row)
             over = min(ha["frames"] - 2, int(round(hkx_spline.overlap(hkx) / ha["frameDuration"])))
             if whole and over > 0:
@@ -422,7 +446,7 @@ def main():
                     p1, q1 = hb["tracks"][i][0]; row = []
                     for j in range(total):
                         p0, q0 = ha["tracks"][i][min(j, A - 1)]; e = max(0.0, (j - first) / (total - 1 - first)); e = e * e * (3 - 2 * e)
-                        row.append(([p0[c] + (p1[c] - p0[c]) * e for c in range(3)], slerp(q0, q1, e)))
+                        row.append(ease(i, p0, q0, p1, q1, e))
                     tracks.append(row)
             if whole:
                 F = len(tracks[0])

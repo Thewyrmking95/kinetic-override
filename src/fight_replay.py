@@ -44,12 +44,28 @@ class Source:
         if b is not None:
             A, B = self.compose(a), self.compose(b); fd = A["frameDuration"]; whole = sec is not None; n = (max(3, int(round(sec / fd)) + 1) if sec else A["frames"] + 1) if whole else 13
             over = max(0, min(A["frames"] - 2, int(round(hkx_spline.overlap(spec) / fd)))) if whole else 0; m = (A["frames"] if whole else 1) + n - 1; first = (A["frames"] - 1 if whole else 0) - over
-            T = [[mix(x[min(j, len(x) - 1)] if whole else x[-1], y[0], s3(max(0.0, (j - first) / (m - 1 - first)))) for j in range(m)] for x, y in zip(A["tracks"], B["tracks"])]
+            V = []   # poses the ease curves toward ("a+0.8>v.hkx#0.3*0.6>b"), as in hkx_retarget.py
+            for v in hkx_spline.vias(spec):
+                v, _, w = v.partition("*"); path, _, t0 = v.partition("#"); t0 = float(t0 or 0.0)
+                V.append((self.compose("%s#%g-%g" % (path, t0, t0 + 0.1))["tracks"], float(w or 1.0)))
+            def curve(i, p, q, e):
+                mid = mix(p, q, 0.5); pts = [p] + [mix(mid, tv[i][0], w) for tv, w in V if i < len(tv)] + [q]
+                while len(pts) > 1: pts = [mix(x, y, e) for x, y in zip(pts, pts[1:])]
+                return pts[0]
+            T = [[curve(i, x[min(j, len(x) - 1)] if whole else x[-1], y[0], s3(max(0.0, (j - first) / (m - 1 - first)))) for j in range(m)]
+                 for i, (x, y) in enumerate(zip(A["tracks"], B["tracks"]))]
             h = {"tracks": T, "frames": m, "frameDuration": fd}
         elif "~" in spec:
-            a, b = spec.split("~"); A, h = self.compose(a), dict(self.compose(b)); m = min(h["frames"] - 1, max(2, int(round(0.2 / h["frameDuration"])))); T = [list(t) for t in h["tracks"]]
-            for x, t in zip(A["tracks"], T):
-                for j in range(m): t[j] = mix(x[0], t[j], s3(j / m))
+            parts = spec.split("~"); a, b = parts[0], parts[-1]; A, h = self.compose(a), dict(self.compose(b)); m = min(h["frames"] - 1, max(2, int(round(0.2 / h["frameDuration"])))); T = [list(t) for t in h["tracks"]]
+            V = []
+            for v in parts[1:-1]:
+                v, _, w = v.partition("*"); path, _, t0 = v.partition("#"); t0 = float(t0 or 0.0)
+                V.append((self.compose("%s#%g-%g" % (path, t0, t0 + 0.1))["tracks"], float(w or 1.0)))
+            for i, (x, t) in enumerate(zip(A["tracks"], T)):
+                for j in range(m):
+                    mid = mix(x[0], t[j], 0.5); pts = [x[0]] + [mix(mid, tv[i][0], w) for tv, w in V if i < len(tv)] + [t[j]]
+                    while len(pts) > 1: pts = [mix(p, q, s3(j / m)) for p, q in zip(pts, pts[1:])]
+                    t[j] = pts[0]
             h["tracks"] = T
         else:
             body, _, hold = spec.partition("@"); path, _, rng = body.partition("#"); h = dict(self.files.setdefault(path, None) or hkx_spline.decode(path)); self.files[path] = dict(h); fd = h["frameDuration"]

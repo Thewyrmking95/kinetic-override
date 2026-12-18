@@ -218,8 +218,13 @@ def split_ease(spec):
     (0.0). "a>b": only the ease (None). Without ">": (spec, None, None)."""
     if ">" not in spec:
         return spec, None, None
-    a, b = spec.split(">"); head, plus, sec = a.rpartition("+")
+    parts = spec.split(">"); a, b = parts[0], parts[-1]; head, plus, sec = a.rpartition("+")
     return (head, b, float(sec.split("^")[0] or 0.0)) if plus else (a, b, None)
+
+
+def vias(spec):
+    """"a+0.8>v.hkx#0.3>b" -> ["v.hkx#0.3"]: poses the ease curves toward on its way (it does not stop there)."""
+    return spec.split(">")[1:-1]
 
 
 def overlap(spec):
