@@ -173,6 +173,8 @@ def main():
                     return P
         return at, total
 
+    REST_PLACE = {"RightShoulder", "LeftShoulder"}
+
     def body(P_npc, P_game):
         """V's new world transforms: body bones from the NPC, control joints carried along."""
         W = {}
@@ -189,6 +191,11 @@ def main():
                 else:
                     par = v.parent[i]
                     lq, lp = P_game.local(i)
+                    if nm in REST_PLACE:
+                        # the game's clavicle translation belongs with the game's own clavicle turn; with the
+                        # NPC's turn it puts V's shoulder joints inside her chest (blade through the spine):
+                        # keep V's own rest place, as the NPC's clips do (found by the coordinator window, 2026-12-18)
+                        lp = list(v.nodes[i].get("translation", lp))
                     pq, pp = W[par] if par in W else P_game.world(par)
                     p = add3(pp, qrot(pq, lp))
                 W[i] = (q, p)
