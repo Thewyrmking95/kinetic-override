@@ -56,6 +56,11 @@ public class KOEnv {
   public let swimming: Bool;
   // The active camera is away from V's head (any third-person camera mod, photo mode).
   public let thirdPerson: Bool;
+  // For the status line: the active camera's distance from V's head line (-1 = the game gave no camera)
+  // and how far the first-person camera has been moved from its own place (camera mods do that).
+  public let camDist: Float;
+  public let fppOffset: Float;
+  public let camGap: Float;
   // The held weapon's game type in lower case without its prefix: "handgun",
   // "katana", "fists", "mantisblades" (from Wea_Handgun, Cyb_MantisBlades, ...).
   public let weaponType: String;
@@ -74,7 +79,10 @@ public class KOEnv {
       this.vehicle = board.GetInt(defs.Vehicle) != EnumInt(gamePSMVehicle.Default);
       this.swimming = board.GetInt(defs.Swimming) != EnumInt(gamePSMSwimming.Default);
     }
-    this.thirdPerson = KOEnv.CameraAway(player);
+    this.camDist = KOEnv.CameraDistance(player);
+    this.fppOffset = KOEnv.FppCameraOffset(player);
+    this.camGap = KOEnv.CameraGap(player);
+    this.thirdPerson = this.camGap > 0.25 || this.fppOffset > 0.45 || this.camDist > 0.7;
     let held = GameInstance.GetTransactionSystem(this.game).GetItemInSlot(player, t"AttachmentSlots.WeaponRight") as WeaponObject;
     if IsDefined(held) {
       this.weapon = true;
@@ -87,12 +95,28 @@ public class KOEnv {
     }
   }
 
-  // True when the camera is more than 0.7 m from the line V's head moves on
-  // (0.9 to 1.8 m above her feet). The first-person camera sits on that line.
+  // True when the active camera is not V's own first-person camera (CameraGap), when a mod moved that camera,
+  // or when the camera is more than 0.7 m from the line V's head moves on (0.9 to 1.8 m above her feet).
   public static func CameraAway(player: ref<PlayerPuppet>) -> Bool {
+    return KOEnv.CameraGap(player) > 0.25 || KOEnv.FppCameraOffset(player) > 0.45 || KOEnv.CameraDistance(player) > 0.7;
+  }
+
+  // Distance between the active camera and V's own first-person camera. In first person they are the same
+  // camera (0 m, however V moves); any other camera (Immersive Third Person, its front view at about 0.45 m
+  // from her head, photo mode) is apart from it. -1 = the game gave no active camera.
+  public static func CameraGap(player: ref<PlayerPuppet>) -> Float {
+    let cam: Transform;
+    let fpp = player.GetFPPCameraComponent();
+    if !IsDefined(fpp) || !GameInstance.GetCameraSystem(player.GetGame()).GetActiveCameraWorldTransform(cam) {
+      return -1.0;
+    }
+    return Vector4.Distance(Transform.GetPosition(cam), Matrix.GetTranslation(fpp.GetLocalToWorld()));
+  }
+
+  public static func CameraDistance(player: ref<PlayerPuppet>) -> Float {
     let cam: Transform;
     if !GameInstance.GetCameraSystem(player.GetGame()).GetActiveCameraWorldTransform(cam) {
-      return false;
+      return -1.0;
     }
     let c = Transform.GetPosition(cam);
     let feet = player.GetWorldPosition();
@@ -101,7 +125,14 @@ public class KOEnv {
     if dz > 1.8 { up = dz - 1.8; } else { if dz < 0.9 { up = 0.9 - dz; } }
     let dx = c.X - feet.X;
     let dy = c.Y - feet.Y;
-    return dx * dx + dy * dy + up * up > 0.49;
+    return SqrtF(dx * dx + dy * dy + up * up);
+  }
+
+  // Length of the first-person camera component's local offset (about 0 in first person).
+  public static func FppCameraOffset(player: ref<PlayerPuppet>) -> Float {
+    let cam = player.GetFPPCameraComponent();
+    if !IsDefined(cam) { return 0.0; }
+    return Vector4.Length(cam.GetLocalPosition());
   }
 
   // For the status line.
@@ -115,6 +146,7 @@ public class KOEnv {
     if this.vehicle { text += " vehicle"; }
     if this.swimming { text += " swimming"; }
     if this.thirdPerson { text += " third_person"; }
+    text += " cam " + FloatToStringPrec(this.camGap, 2) + "/" + FloatToStringPrec(this.camDist, 2) + "/" + FloatToStringPrec(this.fppOffset, 2);
     if this.playerCombat { text += " combat"; }
     return StrLen(text) == 0 ? " none" : text;
   }
